@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Shown by the router right after a successful login. Upload to the router's hotspot/ folder.
+     No automatic redirect, so the customer can read their details first. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="-1">
+<title>Connected</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f8;color:#1b1f23}
+  main{max-width:420px;margin:0 auto;padding:20px}
+  .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
+  .ok{border-left:4px solid #1a7f37}
+  .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eaeef2}
+  .muted{color:#57606a;font-size:.9rem}
+  a.button{display:block;text-align:center;padding:14px;border-radius:10px;background:#1a7f37;color:#fff;text-decoration:none;margin-top:12px}
+</style>
+</head>
+<body><main>
+  <h1>You're connected</h1>
+  <div class="card ok">
+    <div class="row"><span class="muted">Phone</span><strong>$(username)</strong></div>
+    $(if session-time-left)<div class="row"><span class="muted">Time left</span><strong>$(session-time-left)</strong></div>$(endif)
+    $(if remain-bytes-total)<div class="row"><span class="muted">Data left</span><strong>$(remain-bytes-total)</strong></div>$(endif)
+    <a class="button" href="$(link-redirect)">Start browsing</a>
+  </div>
+  <div class="card">
+    <p class="muted">Keep your PIN. If you get disconnected, open any page on this WiFi and use
+      <strong>Already paid?</strong> with your phone number and PIN.</p>
+    <p class="muted">Check your time any time at <a href="$(link-status)">$(link-status)</a>.</p>
+  </div>
+</main></body>
+</html>

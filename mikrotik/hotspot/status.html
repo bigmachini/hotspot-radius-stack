@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Router status page (http://10.10.0.1/status). Upload to the router's hotspot/ folder. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+$(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="-1">
+<title>Your WiFi package</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f8;color:#1b1f23}
+  main{max-width:420px;margin:0 auto;padding:20px}
+  .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
+  .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eaeef2}
+  .muted{color:#57606a;font-size:.9rem}
+  button{width:100%;padding:12px;border-radius:10px;border:1px solid #b42318;background:#fff;color:#b42318;margin-top:12px;font-size:1rem}
+</style>
+</head>
+<body><main>
+  <h1>Your WiFi package</h1>
+  <div class="card">
+    <div class="row"><span class="muted">Phone</span><strong>$(username)</strong></div>
+    $(if session-time-left)<div class="row"><span class="muted">Time left</span><strong>$(session-time-left)</strong></div>$(endif)
+    $(if remain-bytes-total)<div class="row"><span class="muted">Data left</span><strong>$(remain-bytes-total)</strong></div>$(endif)
+    <div class="row"><span class="muted">Connected for</span><strong>$(uptime)</strong></div>
+    <div class="row"><span class="muted">Used</span><strong>$(bytes-in-nice) down / $(bytes-out-nice) up</strong></div>
+    <form action="$(link-logout)" method="post"><button type="submit">Log out this device</button></form>
+  </div>
+  <p class="muted">To use your package on this WiFi again, open any page and choose
+    <strong>Already paid?</strong> with your phone number and PIN.</p>
+</main></body>
+</html>

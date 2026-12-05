@@ -33,4 +33,16 @@
     <button type="submit">Log in</button>
   </form>
 </details>
+<script>
+  // Prefill "Already paid?" with the details saved on this device after a payment.
+  try {
+    const saved = JSON.parse(localStorage.getItem("hotspot_login") || "null");
+    if (saved) {
+      const f = document.querySelector('form[action="{% url 'portal-relogin' %}"]');
+      f.querySelector('[name="phone"]').value = saved.phone;
+      f.querySelector('[name="pin"]').value = saved.pin;
+      f.closest("details").open = true;
+    }
+  } catch (e) {}
+</script>
 {% endblock %}

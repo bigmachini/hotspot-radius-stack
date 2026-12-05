@@ -1,23 +1,77 @@
 {% extends "portal/base.html" %}
 {% block content %}
-<h1>Check your phone</h1>
+<h1 id="title">Check your phone</h1>
 <div class="card" id="box">
   <p>We sent an M-Pesa prompt for <strong>KES {{ payment.amount }}</strong> ({{ payment.plan.name }}) to {{ payment.phone }}.</p>
   <p class="muted" id="msg">Waiting for payment…</p>
 </div>
+
+<template id="paid">
+  <div class="card ok">
+    <p><strong>Payment received. Your package is ready.</strong></p>
+    <p class="muted">Save these details. You need them to reconnect on this WiFi.</p>
+    <div class="cred"><span class="muted">Phone</span><strong class="big" data-f="username"></strong></div>
+    <div class="cred"><span class="muted">PIN</span><strong class="big pin" data-f="pin"></strong></div>
+    <p class="muted" data-f="expires"></p>
+    <button type="button" class="secondary" id="copy">Copy phone and PIN</button>
+    <p class="muted" data-f="sms"></p>
+  </div>
+  <div class="card">
+    <a class="button" id="connect" href="#">Connect now</a>
+    <p class="muted" id="countdown"></p>
+    <button type="button" class="secondary" id="cancel">Wait, don't connect yet</button>
+    <p class="muted">Lost connection later? Open any page on this WiFi and use <strong>Already paid?</strong> with your phone and PIN.</p>
+  </div>
+</template>
+
 <script>
   const box = document.getElementById("box"), msg = document.getElementById("msg");
+  let timer = null;
+
+  function showPaid(d) {
+    document.getElementById("title").textContent = "You're paid";
+    box.replaceWith(document.getElementById("paid").content.cloneNode(true));
+    const set = (f, v) => document.querySelector(`[data-f="${f}"]`).textContent = v;
+    set("username", d.username);
+    set("pin", d.pin);
+    if (d.expires) set("expires", "Valid until " + new Date(d.expires).toLocaleString());
+    set("sms", d.sms ? "We've also sent the PIN to your phone by SMS." : "");
+    try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.username, pin: d.pin})); } catch (e) {}
+
+    document.getElementById("copy").onclick = async (ev) => {
+      const text = `Phone: ${d.username}  PIN: ${d.pin}`;
+      try { await navigator.clipboard.writeText(text); ev.target.textContent = "Copied"; }
+      catch (e) { ev.target.textContent = text; }
+    };
+
+    const connect = document.getElementById("connect"), cd = document.getElementById("countdown"),
+          cancel = document.getElementById("cancel");
+    if (!d.login_url) {
+      connect.remove(); cancel.remove();
+      cd.textContent = "Connect to this WiFi and open any page, then use Already paid? to log in.";
+      return;
+    }
+    connect.href = d.login_url;
+    let left = 15;
+    const tick = () => {
+      if (left <= 0) { location.href = d.login_url; return; }
+      cd.textContent = `Connecting automatically in ${left}s…`;
+      left -= 1;
+      timer = setTimeout(tick, 1000);
+    };
+    tick();
+    cancel.onclick = () => {
+      clearTimeout(timer); timer = null;
+      cd.textContent = "Tap Connect now when you're ready.";
+      cancel.remove();
+    };
+  }
+
   async function poll() {
     try {
       const r = await fetch("{% url 'portal-status' payment.pk %}", {cache: "no-store"});
       const d = await r.json();
-      if (d.status === "success" && d.username) {
-        box.innerHTML = `<p><strong>Paid. You're connected!</strong></p>
-          <p>Login: <strong>${d.username}</strong><br>PIN: <strong>${d.pin}</strong></p>
-          <p class="muted">Keep the PIN to log in again on this WiFi.</p>`;
-        if (d.login_url) setTimeout(() => location.href = d.login_url, 1500);
-        return;
-      }
+      if (d.status === "success" && d.username) { showPaid(d); return; }
       if (d.status !== "pending") {
         msg.innerHTML = `<span class="err">Payment ${d.status}. ${d.message || ""}</span> <a href="{% url 'portal-index' %}">Try again</a>`;
         return;

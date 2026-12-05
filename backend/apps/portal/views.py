@@ -8,6 +8,7 @@ authenticates them against FreeRADIUS.
 import logging
 from urllib.parse import urlencode, urlparse
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
@@ -89,7 +90,7 @@ def status(request, pk):
         sub = payment.subscription
         hs = request.session.get(SESSION_KEY, {})
         data.update(username=sub.radius_username, pin=sub.radius_password,
-                    expires=sub.expires_at.isoformat(),
+                    expires=sub.expires_at.isoformat(), sms=bool(settings.SMS.get("PROVIDER")),
                     login_url=_router_login_url(hs, sub.radius_username, sub.radius_password))
     return JsonResponse(data)
 

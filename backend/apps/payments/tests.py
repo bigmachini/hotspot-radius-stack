@@ -126,3 +126,22 @@ class DarajaPasswordTests(TestCase):
         with mock.patch.object(daraja, "get_password", return_value=None):
             with self.assertRaises(daraja.DarajaError):
                 daraja._password_and_timestamp()
+
+
+class WaitPageTests(TestCase):
+    def test_wait_page_renders_without_auto_redirect(self):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            plan = Plan.objects.create(name="Test", slug="test2", price_kes=10, duration_minutes=60)
+        p = Payment.objects.create(phone="254712345678", plan=plan, amount=10, checkout_request_id="ws_w")
+        session = self.client.session
+        session["payments"] = [p.pk]
+        session.save()
+        resp = self.client.get(reverse("portal-wait", args=[p.pk]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn("Connect now", html)
+        self.assertIn("Connecting automatically in", html)
+        self.assertIn("Copy phone and PIN", html)
+        self.assertNotIn("setTimeout(() => location.href", html)
+        status = self.client.get(reverse("portal-status", args=[p.pk])).json()
+        self.assertEqual(status["status"], "pending")
