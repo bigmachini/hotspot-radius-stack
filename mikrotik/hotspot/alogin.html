@@ -7,18 +7,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
-<title>Connected</title>
+<title>Connected · Kredoh WiFi</title>
 <style>
-  body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f8;color:#1b1f23}
-  main{max-width:420px;margin:0 auto;padding:20px}
-  .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
-  .ok{border-left:4px solid #1a7f37}
-  .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eaeef2}
-  .muted{color:#57606a;font-size:.9rem}
-  a.button{display:block;text-align:center;padding:14px;border-radius:10px;background:#1a7f37;color:#fff;text-decoration:none;margin-top:12px}
+  body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#fff;color:#180C35}
+  .strip{height:6px;background:linear-gradient(90deg,#7D4CF5,#9466FA)}
+  main{max-width:420px;margin:0 auto;padding:16px 20px}
+  .logo{display:block;margin:10px auto 0;height:46px}
+  .card{background:#fff;border:1px solid #E6E1F2;border-radius:14px;padding:16px;margin:12px 0}
+  .ok{border-left:4px solid #7D4CF5}
+  .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #E6E1F2}
+  .muted{color:#5B5470;font-size:.9rem}
+  a{color:#6534E0}
+  a.button{display:block;text-align:center;padding:14px;border-radius:12px;background:#7D4CF5;color:#fff;font-weight:600;text-decoration:none;margin-top:12px}
+  a.secondary{background:#fff;color:#6534E0;border:1.5px solid #7D4CF5}
 </style>
 </head>
-<body><main>
+<body><div class="strip"></div><main>
+  <img class="logo" src="logo.jpg" alt="Kredoh">
   <h1>You're connected</h1>
   <div class="card ok">
     <div class="row"><span class="muted">Phone</span><strong>$(username)</strong></div>
@@ -30,7 +35,7 @@
     <p class="muted">Keep your PIN. If you get disconnected, open any page on this WiFi and use
       <strong>Already paid?</strong> with your phone number and PIN.</p>
     <p class="muted">Check your time any time at <a href="$(link-status)">$(link-status)</a>.</p>
-    <a class="button" href="https://wifi.kredoh.com/me/">Top up or check data left</a>
+    <a class="button secondary" href="https://wifi.kredoh.com/me/">Top up or check data left</a>
   </div>
 </main></body>
 </html>

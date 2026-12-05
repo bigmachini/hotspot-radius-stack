@@ -104,6 +104,7 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]   # portal logo
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
@@ -177,6 +178,7 @@ SMS = {
 
 
 # --- Admin theme (django-unfold) ---
+from django.templatetags.static import static  # noqa: E402
 from django.urls import reverse_lazy  # noqa: E402
 
 
@@ -185,9 +187,15 @@ def _nav(title, icon, url_name):
 
 
 UNFOLD = {
-    "SITE_TITLE": "Bigmachini WiFi",
-    "SITE_HEADER": "Bigmachini WiFi",
-    "SITE_SYMBOL": "wifi",
+    "SITE_TITLE": "Kredoh WiFi",
+    "SITE_HEADER": "Kredoh WiFi",
+    "SITE_LOGO": lambda request: static("portal/logo.jpg"),
+    # Kredoh purple, with 600 = #7D4CF5 (Unfold's buttons and active links use 600).
+    "COLORS": {"primary": {
+        "50": "#F5F1FF", "100": "#ECE4FF", "200": "#DACCFE", "300": "#C1A8FC", "400": "#A381FA",
+        "500": "#9466FA", "600": "#7D4CF5", "700": "#6534E0", "800": "#5228B8", "900": "#432393",
+        "950": "#2A1466",
+    }},
     "SITE_URL": "/",
     "SHOW_VIEW_ON_SITE": False,
     "DASHBOARD_CALLBACK": "apps.reports.dashboard.dashboard_callback",

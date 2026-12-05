@@ -41,7 +41,8 @@ class AdminPagesTests(TestCase):
 
     def test_dashboard(self):
         html = self.client.get(reverse("admin:index")).content.decode()
-        self.assertIn("Bigmachini WiFi", html)
+        self.assertIn("Kredoh WiFi", html)
+        self.assertIn("portal/logo", html)
         self.assertIn("Sales today", html)
         self.assertIn("KES 10", html)
         self.assertIn("Revenue by plan", html)

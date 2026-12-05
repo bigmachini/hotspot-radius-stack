@@ -1,30 +1,52 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}WiFi{% endblock %}</title>
+  <meta name="theme-color" content="#7D4CF5">
+  <title>{% block title %}Kredoh WiFi{% endblock %}</title>
   <style>
-    body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f8;color:#1b1f23}
-    main{max-width:420px;margin:0 auto;padding:20px}
-    h1{font-size:1.4rem} .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
-    label.plan{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #d0d7de;border-radius:10px;margin:8px 0}
-    input[type=text],input[type=tel]{width:100%;padding:12px;font-size:1rem;border:1px solid #d0d7de;border-radius:8px;box-sizing:border-box}
-    button{width:100%;padding:14px;font-size:1rem;border:0;border-radius:10px;background:#1a7f37;color:#fff;margin-top:12px}
-    .err{color:#b42318}.muted{color:#57606a;font-size:.9rem}
-    button.secondary{background:#fff;color:#1a7f37;border:1px solid #1a7f37}
-    a.button{display:block;text-align:center;padding:14px;font-size:1.1rem;border-radius:10px;background:#1a7f37;color:#fff;text-decoration:none;margin-top:4px}
-    .ok{border-left:4px solid #1a7f37}
-    .cred{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid #eaeef2}
-    .big{font-size:1.5rem;letter-spacing:.05em}.pin{font-size:2rem;letter-spacing:.2em}
-    h2{font-size:1.15rem;margin-top:24px}
-    .bar{height:8px;background:#eaeef2;border-radius:4px;overflow:hidden;margin-top:8px}.bar span{display:block;height:100%;background:#1a7f37}
-    a.secondary-link{background:#fff;color:#1a7f37;border:1px solid #1a7f37;margin-top:12px}
-    button.linkish{background:none;color:#57606a;font-size:.85rem;padding:8px;margin-top:8px;text-decoration:underline}
+    /* Kredoh brand: purple #7D4CF5 (gradient to #9466FA), navy #180C35, white.
+       Buttons use solid #7D4CF5: white text on it passes WCAG AA (4.97:1); the lighter #9466FA end doesn't. */
+    :root{--brand:#7D4CF5;--brand-2:#9466FA;--brand-dark:#6534E0;--brand-soft:#F3EEFF;--ink:#180C35;--muted:#5B5470;--line:#E6E1F2}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:var(--ink)}
+    header.brand{background:linear-gradient(90deg,var(--brand),var(--brand-2));height:6px}
+    main{max-width:440px;margin:0 auto;padding:16px 20px 32px}
+    .logo{display:block;margin:12px auto 4px;text-align:center}.logo img{height:52px;width:auto}
+    .tagline{text-align:center;color:var(--muted);font-size:.9rem;margin:0 0 8px}
+    h1{font-size:1.45rem;margin:18px 0 6px;color:var(--ink)} h2{font-size:1.15rem;margin:26px 0 6px}
+    a{color:var(--brand-dark)}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
+    label.plan{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;border:1.5px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer}
+    label.plan:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+    label.plan strong{color:var(--brand-dark)}
+    input[type=radio]{accent-color:var(--brand);width:18px;height:18px;vertical-align:-3px}
+    input[type=text],input[type=tel]{width:100%;padding:12px;font-size:1rem;border:1.5px solid var(--line);border-radius:10px;color:var(--ink)}
+    input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(125,76,245,.2)}
+    button,a.button{display:block;width:100%;text-align:center;padding:14px;font-size:1.05rem;font-weight:600;border:0;border-radius:12px;
+      background:var(--brand);color:#fff;text-decoration:none;margin-top:12px;cursor:pointer}
+    button:hover,a.button:hover{background:var(--brand-dark)}
+    button.secondary,a.secondary-link{background:#fff;color:var(--brand-dark);border:1.5px solid var(--brand)}
+    button.linkish{background:none;color:var(--muted);font-size:.85rem;font-weight:400;padding:8px;margin-top:8px;text-decoration:underline}
+    .err{color:#B42318}.muted{color:var(--muted);font-size:.9rem}
+    .ok{border-left:4px solid var(--brand)}
+    .cred{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+    .big{font-size:1.5rem;letter-spacing:.03em}.pin{font-size:2rem;letter-spacing:.2em;color:var(--brand-dark)}
+    .bar{height:8px;background:var(--brand-soft);border-radius:4px;overflow:hidden;margin-top:8px}
+    .bar span{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
+    details summary{cursor:pointer;font-weight:600;color:var(--brand-dark)}
+    footer{text-align:center;color:var(--muted);font-size:.8rem;padding:8px 0 24px}
   </style>
 </head>
-<body><main>
+<body>
+<header class="brand"></header>
+<main>
+  <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.jpg' %}" alt="Kredoh" width="184" height="52"></a>
+  <p class="tagline">Kredoh WiFi · pay with M-Pesa</p>
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
-</main></body>
+</main>
+<footer>Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a></footer>
+</body>
 </html>
