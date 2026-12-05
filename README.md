@@ -6,7 +6,7 @@ Docker Compose stack for a MikroTik Hotspot paid by M-Pesa, sized for a 1 to 2 G
 |---|---|---|
 | `freeradius` | FreeRADIUS 3.2.11 with `rlm_sql` on PostgreSQL. Auth `1812`, acct `1813` | Only on `WG_HOST_IP` (the host's WireGuard IP), so only through the tunnel |
 | `postgres` | PostgreSQL 16 with the standard FreeRADIUS schema (`radcheck`, `radreply`, `radusergroup`, `radgroupreply`, `radacct`, `radpostauth`, `nas`) | No |
-| `backend` | Django 5.2 billing app: captive portal, M-Pesa STK push and callback, admin, reports | Through the host's nginx (`127.0.0.1:8000`) |
+| `backend` | Django 5.2 billing app: captive portal, M-Pesa STK push and callback, admin, reports | Through the host's nginx (`127.0.0.1:28000`) |
 | `worker` | Celery worker + beat: payment reconciliation, expiring packages, data caps, disconnects, SMS | No |
 | `redis` | Celery broker | No |
 
@@ -16,7 +16,7 @@ WireGuard and nginx are **not** in this stack: they run on the host, using your 
  MikroTik ──WireGuard──► host wg0 (WG_HOST_IP, e.g. 10.8.0.1)
                            ├─ :1812/:1813 udp ──► freeradius container ──► postgres
                            └─ ◄── CoA/Disconnect :3799 from backend/worker (masqueraded to WG_HOST_IP)
- Customer phone ──HTTPS──► host nginx ──► 127.0.0.1:8000 (backend)
+ Customer phone ──HTTPS──► host nginx ──► 127.0.0.1:28000 (backend)
  Safaricom Daraja ──callback──► host nginx ──► backend
 ```
 
@@ -42,13 +42,13 @@ docker compose exec backend python manage.py createsuperuser
 
 Django runs its migrations automatically when the `backend` container starts. The admin is at `https://DOMAIN/admin/`.
 
-Before starting, point an A record for `DOMAIN` at the server. On the cloud provider's firewall (and `ufw` if you use it) open only **22/tcp, 80/tcp, 443/tcp** and your WireGuard port (usually 51820/udp). Ports 8000, 1812 and 1813 stay closed to the internet: the backend is bound to `127.0.0.1`, and FreeRADIUS to `WG_HOST_IP` only.
+Before starting, point an A record for `DOMAIN` at the server. On the cloud provider's firewall (and `ufw` if you use it) open only **22/tcp, 80/tcp, 443/tcp** and your WireGuard port (usually 51820/udp). Ports 28000, 1812 and 1813 stay closed to the internet: the backend is bound to `127.0.0.1`, and FreeRADIUS to `WG_HOST_IP` only.
 
 ### HTTPS with your existing nginx
 
-The stack has no web server of its own. Your host's nginx terminates HTTPS and proxies to the backend on `127.0.0.1:8000` (`BACKEND_PORT` in `.env`). Static files are served by Django (WhiteNoise), so nginx only needs to proxy.
+The stack has no web server of its own. Your host's nginx terminates HTTPS and proxies to the backend on `127.0.0.1:28000` (`BACKEND_PORT` in `.env`). Static files are served by Django (WhiteNoise), so nginx only needs to proxy.
 
-To use another port, set `BACKEND_PORT` in `.env` and change the `server 127.0.0.1:8000;` line in `nginx/hotspot.conf` to the same port. nginx can't read `.env`, so the two must be kept in step by hand.
+To use another port, set `BACKEND_PORT` in `.env` and change the `server 127.0.0.1:28000;` line in `nginx/hotspot.conf` to the same port. nginx can't read `.env`, so the two must be kept in step by hand.
 
 ```bash
 sudo cp nginx/hotspot.conf /etc/nginx/sites-available/hotspot.conf
