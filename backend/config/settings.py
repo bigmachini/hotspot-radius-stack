@@ -189,7 +189,9 @@ def _nav(title, icon, url_name):
 UNFOLD = {
     "SITE_TITLE": "Kredoh WiFi",
     "SITE_HEADER": "Kredoh WiFi",
-    "SITE_LOGO": lambda request: static("portal/logo.jpg"),
+    "SITE_LOGO": lambda request: static("portal/logo.png"),
+    "SITE_FAVICONS": [{"rel": "icon", "sizes": "32x32", "type": "image/png",
+                       "href": lambda request: static("portal/favicon-32.png")}],
     # Kredoh purple, with 600 = #7D4CF5 (Unfold's buttons and active links use 600).
     "COLORS": {"primary": {
         "50": "#F5F1FF", "100": "#ECE4FF", "200": "#DACCFE", "300": "#C1A8FC", "400": "#A381FA",

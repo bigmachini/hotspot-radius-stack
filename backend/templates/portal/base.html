@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#7D4CF5">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'portal/favicon-32.png' %}">
   <title>{% block title %}Kredoh WiFi{% endblock %}</title>
   <style>
     /* Kredoh brand: purple #7D4CF5 (gradient to #9466FA), navy #180C35, white.
@@ -42,7 +43,7 @@
 <body>
 <header class="brand"></header>
 <main>
-  <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.jpg' %}" alt="Kredoh" width="184" height="52"></a>
+  <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></a>
   <p class="tagline">Kredoh WiFi · pay with M-Pesa</p>
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
