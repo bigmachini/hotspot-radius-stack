@@ -212,3 +212,12 @@ class AppLinkTests(TestCase):
         html = self.client.get("/me/").content.decode()
         self.assertIn("Get the Kredoh app", html)
         self.assertIn('class="applink"', html)
+        self.assertIn("google-play-badge", html)
+
+
+class AppLinkTemplateTests(TestCase):
+    def test_comment_is_not_rendered(self):
+        from django.template.loader import render_to_string
+        html = render_to_string("portal/_app_link.html")
+        self.assertNotIn("walled garden", html)
+        self.assertIn("Get it on Google Play", html)
