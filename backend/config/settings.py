@@ -76,12 +76,22 @@ TEMPLATES = [
 
 # One PostgreSQL database shared with FreeRADIUS. Django's own tables live
 # next to radcheck/radreply/radacct; the RADIUS tables are unmanaged models.
-DATABASES = {
-    "default": dj_database_url.parse(
-        env("DATABASE_URL", "postgresql://radius:radius@localhost:5432/radius"),
-        conn_max_age=60,
-    )
-}
+# External database, set by DB_* in .env. DATABASE_URL, if set, overrides them.
+if env("DATABASE_URL"):
+    DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=60)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "HOST": env("DB_HOST", "localhost"),
+            "PORT": env("DB_PORT", "5432"),
+            "NAME": env("DB_NAME", "radius"),
+            "USER": env("DB_USER", "radius"),
+            "PASSWORD": env("DB_PASSWORD", ""),
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": {"sslmode": env("DB_SSLMODE", "prefer"), "connect_timeout": 5},
+        }
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en-us"

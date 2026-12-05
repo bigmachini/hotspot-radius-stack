@@ -2,11 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-MikroTik Hotspot billing paid by M-Pesa: Docker Compose stack of FreeRADIUS 3.2, PostgreSQL 16, Django 5.2, Celery and Redis, sized for a 1–2 GB VPS. WireGuard (wg-easy) and nginx run on the host, not in the stack. `README.md` covers deployment, WireGuard and RouterOS setup.
+MikroTik Hotspot billing paid by M-Pesa: Docker Compose stack of FreeRADIUS 3.2, Django 5.2, Celery and Redis, sized for a 1–2 GB VPS. PostgreSQL is external (`DB_*` in `.env`), reached by default through the `db-tunnel` service (`cloudflared access tcp` to `pg.bigmachini.net`, as `db-tunnel:5432` on the stack network), and WireGuard (wg-easy) and nginx run on the host; none of them are in the stack. `README.md` covers deployment, WireGuard and RouterOS setup.
 
 ## Commands
 
-All services need `.env` (copy `.env.example`). Compose refuses to start without `POSTGRES_PASSWORD`, `WG_HOST_IP`, `WG_SUBNET` and `RADIUS_SECRET`.
+All services need `.env` (copy `.env.example`). Compose refuses to start without `DB_HOST`, `DB_PASSWORD`, `WG_HOST_IP`, `WG_SUBNET` and `RADIUS_SECRET`. Load the RADIUS schema into the external database with `sh scripts/init-db.sh` (`sh scripts/psql.sh` opens psql on it).
 
 ```bash
 docker compose up -d --build
@@ -47,7 +47,7 @@ The test database will not contain the RADIUS tables (see below), so tests that 
 
 Django and FreeRADIUS share one PostgreSQL database with no sync layer. Django writes the RADIUS rows, FreeRADIUS reads them on each Access-Request and writes `radacct` / `radpostauth`.
 
-- The RADIUS tables come from `postgres/init/*.sql`, which runs **only on an empty `pgdata` volume**. `backend/apps/radius/models.py` maps them with `managed = False`, so Django migrations never create or alter them. A schema change needs both the SQL file and the model, plus manual SQL on existing deployments.
+- The RADIUS tables come from `postgres/init/*.sql`, loaded into the external database by `scripts/init-db.sh` (the schema file is idempotent; the sample plans are not). `backend/apps/radius/models.py` maps them with `managed = False`, so Django migrations never create or alter them. A schema change needs both the SQL file and the model, plus manual SQL on existing deployments.
 - `freeradius/` only overrides `clients.conf` and the `sql` module. There is one shared secret (`RADIUS_SECRET`) and one trusted subnet (`WG_SUBNET`) for all routers; the `nas` table is not read.
 
 ### How access is granted and ended
@@ -74,8 +74,8 @@ The `worker` service runs Celery worker and beat in one process. The schedule is
 
 ## Constraints
 
-- Only FreeRADIUS (on `WG_HOST_IP`) and the backend (on `127.0.0.1`) publish ports. Keep it that way.
-- Containers have `mem_limit`s and Postgres, Redis and the RADIUS SQL pool are tuned for a small server.
+- Only FreeRADIUS (on `WG_HOST_IP`) and the backend (on `127.0.0.1`) publish ports; `db-tunnel` publishes none. Keep it that way.
+- Containers have `mem_limit`s and Redis and the RADIUS SQL pool are tuned for a small server. The SQL pool starts with 0 connections so FreeRADIUS boots while the database is down; `entrypoint.sh` waits for the database before Django starts.
 - `BACKEND_PORT` must also be changed by hand in `nginx/hotspot.conf`.
 - The portal domain is `hotspot.bigmachini.net` (in `.env.example`, `nginx/hotspot.conf` and `mikrotik/hotspot/login.html`).
 - Per the README, the host WireGuard/nginx setup, a real router and live Daraja calls are untested; check `payments/daraja.py` against current Daraja docs before going live.

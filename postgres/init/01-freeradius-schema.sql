@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS radacct (
 -- CREATE UNIQUE INDEX radacct_whoson on radacct (AcctStartTime, nasipaddress);
 
 -- For use by update-, stop- and simul_* queries
-CREATE INDEX radacct_active_session_idx ON radacct (AcctUniqueId) WHERE AcctStopTime IS NULL;
+CREATE INDEX IF NOT EXISTS radacct_active_session_idx ON radacct (AcctUniqueId) WHERE AcctStopTime IS NULL;
 
 -- Add if you you regularly have to replay packets
 -- CREATE INDEX radacct_session_idx ON radacct (AcctUniqueId);
@@ -53,16 +53,16 @@ CREATE INDEX radacct_active_session_idx ON radacct (AcctUniqueId) WHERE AcctStop
 -- CREATE INDEX radacct_active_user_idx ON radacct (AcctSessionId, UserName, NASIPAddress) WHERE AcctStopTime IS NULL;
 
 -- For use by onoff-
-CREATE INDEX radacct_bulk_close ON radacct (NASIPAddress, AcctStartTime) WHERE AcctStopTime IS NULL;
+CREATE INDEX IF NOT EXISTS radacct_bulk_close ON radacct (NASIPAddress, AcctStartTime) WHERE AcctStopTime IS NULL;
 
 -- and for common statistic queries:
-CREATE INDEX radacct_start_user_idx ON radacct (AcctStartTime, UserName);
+CREATE INDEX IF NOT EXISTS radacct_start_user_idx ON radacct (AcctStartTime, UserName);
 
 -- and, optionally
 -- CREATE INDEX radacct_stop_user_idx ON radacct (acctStopTime, UserName);
 
 -- and for Class
-CREATE INDEX radacct_calss_idx ON radacct (Class);
+CREATE INDEX IF NOT EXISTS radacct_calss_idx ON radacct (Class);
 
 
 /*
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS radcheck (
 	op			VARCHAR(2) NOT NULL DEFAULT '==',
 	Value			text NOT NULL DEFAULT ''
 );
-create index radcheck_UserName on radcheck (UserName,Attribute);
+CREATE INDEX IF NOT EXISTS radcheck_UserName on radcheck (UserName,Attribute);
 /*
  * Use this index if you use case insensitive queries
  */
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS radgroupcheck (
 	op			VARCHAR(2) NOT NULL DEFAULT '==',
 	Value			text NOT NULL DEFAULT ''
 );
-create index radgroupcheck_GroupName on radgroupcheck (GroupName,Attribute);
+CREATE INDEX IF NOT EXISTS radgroupcheck_GroupName on radgroupcheck (GroupName,Attribute);
 
 /*
  * Table structure for table 'radgroupreply'
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS radgroupreply (
 	op			VARCHAR(2) NOT NULL DEFAULT '=',
 	Value			text NOT NULL DEFAULT ''
 );
-create index radgroupreply_GroupName on radgroupreply (GroupName,Attribute);
+CREATE INDEX IF NOT EXISTS radgroupreply_GroupName on radgroupreply (GroupName,Attribute);
 
 /*
  * Table structure for table 'radreply'
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS radreply (
 	op			VARCHAR(2) NOT NULL DEFAULT '=',
 	Value			text NOT NULL DEFAULT ''
 );
-create index radreply_UserName on radreply (UserName,Attribute);
+CREATE INDEX IF NOT EXISTS radreply_UserName on radreply (UserName,Attribute);
 /*
  * Use this index if you use case insensitive queries
  */
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS radusergroup (
 	GroupName		text NOT NULL DEFAULT '',
 	priority		integer NOT NULL DEFAULT 0
 );
-create index radusergroup_UserName on radusergroup (UserName);
+CREATE INDEX IF NOT EXISTS radusergroup_UserName on radusergroup (UserName);
 /*
  * Use this index if you use case insensitive queries
  */
@@ -150,8 +150,8 @@ CREATE TABLE IF NOT EXISTS radpostauth (
 	authdate		timestamp with time zone NOT NULL default now(),
 	Class			text
 );
-CREATE INDEX radpostauth_username_idx ON radpostauth (username);
-CREATE INDEX radpostauth_class_idx ON radpostauth (Class);
+CREATE INDEX IF NOT EXISTS radpostauth_username_idx ON radpostauth (username);
+CREATE INDEX IF NOT EXISTS radpostauth_class_idx ON radpostauth (Class);
 
 /*
  * Table structure for table 'nas'
@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS nas (
 	community		text,
 	description		text
 );
-create index nas_nasname on nas (nasname);
+CREATE INDEX IF NOT EXISTS nas_nasname on nas (nasname);
 
 /*
  * Table structure for table 'nasreload'

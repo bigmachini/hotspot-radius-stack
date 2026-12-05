@@ -11,38 +11,26 @@
 #   - CoA/Disconnect (UDP 3799) from the backend/worker/freeradius containers to a router's
 #     tunnel IP leaves through the host's routing table to wg0. Docker masquerades it, so the
 #     router sees it coming from WG_HOST_IP (the same address as its RADIUS server).
-#   - PostgreSQL and Redis are only on the internal Docker network.
+#   - PostgreSQL is external (DB_* in .env). By default it is reached through the db-tunnel
+#     service (Cloudflare Access TCP to pg.bigmachini.net), as DB_HOST=db-tunnel:5432 on the
+#     stack network only. For a Postgres on this same server use DB_HOST=host.docker.internal.
+#     Redis is only on the internal Docker network.
 
 name: hotspot
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: hotspot-postgres
+  db-tunnel:
+    # Cloudflare Access TCP client: exposes the external Postgres as db-tunnel:5432 on the
+    # stack network. No published ports. Service-token env vars are ignored when empty.
+    image: cloudflare/cloudflared:latest
+    container_name: hotspot-db-tunnel
     restart: unless-stopped
+    command: ["access", "tcp", "--hostname", "${DB_TUNNEL_HOSTNAME:-pg.bigmachini.net}", "--url", "0.0.0.0:5432"]
     environment:
-      TZ: ${TZ:-Africa/Nairobi}
-      POSTGRES_DB: ${POSTGRES_DB:-radius}
-      POSTGRES_USER: ${POSTGRES_USER:-radius}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-    # Small-server tuning (1-2 GB RAM VPS)
-    command: >
-      postgres
-      -c shared_buffers=64MB
-      -c effective_cache_size=192MB
-      -c work_mem=4MB
-      -c maintenance_work_mem=32MB
-      -c max_connections=40
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro   # runs only on first start (empty volume)
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      TUNNEL_SERVICE_TOKEN_ID: ${CF_ACCESS_CLIENT_ID:-}
+      TUNNEL_SERVICE_TOKEN_SECRET: ${CF_ACCESS_CLIENT_SECRET:-}
     networks: [backend]
-    mem_limit: 256m
+    mem_limit: 64m
 
   freeradius:
     build: ./freeradius
@@ -55,16 +43,19 @@ services:
       - "${WG_HOST_IP:?set WG_HOST_IP in .env}:1812:1812/udp"
       - "${WG_HOST_IP}:1813:1813/udp"
     networks: [backend]
+    extra_hosts: &db_host
+      - "host.docker.internal:host-gateway"
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-tunnel:
+        condition: service_started
     environment:
       TZ: ${TZ:-Africa/Nairobi}
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ${POSTGRES_DB:-radius}
-      DB_USER: ${POSTGRES_USER:-radius}
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: ${DB_HOST:?set DB_HOST in .env}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-radius}
+      DB_USER: ${DB_USER:-radius}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      PGSSLMODE: ${DB_SSLMODE:-prefer}     # read by libpq (rlm_sql_postgresql)
       RADIUS_SECRET: ${RADIUS_SECRET:?set RADIUS_SECRET in .env}
       RADIUS_CLIENTS_CIDR: ${WG_SUBNET:?set WG_SUBNET in .env, e.g. 10.8.0.0/24}
     # Add "-X" to the command for full debug output while testing:
@@ -90,15 +81,17 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-28000}:8000/tcp"
     networks: [backend]
+    extra_hosts: *db_host
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-tunnel:
+        condition: service_started
       redis:
         condition: service_started
     env_file: .env
     environment: &backend_env
       RUN_MIGRATIONS: "1"
-      DATABASE_URL: postgresql://${POSTGRES_USER:-radius}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radius}
+      # Django reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, DB_SSLMODE from .env.
+      # entrypoint.sh waits until the database answers before starting.
       REDIS_URL: redis://redis:6379/0
       PUBLIC_BASE_URL: https://${DOMAIN}
     mem_limit: 320m
@@ -110,7 +103,10 @@ services:
     container_name: hotspot-worker
     restart: unless-stopped
     networks: [backend]
+    extra_hosts: *db_host
     depends_on:
+      db-tunnel:
+        condition: service_started
       backend:
         condition: service_started
     env_file: .env
@@ -124,6 +120,7 @@ services:
 
 networks:
   backend:
-
-volumes:
-  pgdata:
+    # Fixed subnet so a Postgres on this host can allow it in pg_hba.conf.
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.50.0/24}

@@ -26,8 +26,8 @@ sql {
 
 	# Small pool for a small VPS
 	pool {
-		start = 2
-		min = 2
+		start = 0      # don't fail at boot if the database is briefly unreachable
+		min = 1
 		max = 10
 		spare = 3
 		uses = 0
