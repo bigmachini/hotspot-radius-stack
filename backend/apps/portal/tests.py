@@ -191,3 +191,24 @@ class HeaderPillTests(TestCase):
         html = self.client.get("/").content.decode()
         self.assertIn('href="#relogin" id="pill-relogin"', html)
         self.assertIn('id="relogin"', html)
+
+
+@mock.patch("apps.radius.services.bytes_used_since", return_value=0)
+class AppLinkTests(TestCase):
+    APP = "play.google.com/store/apps/details?id=com.kredoh.app"
+
+    def test_footer_links_to_app(self, _used):
+        self.assertIn(self.APP, self.client.get("/").content.decode())
+
+    def test_status_page_shows_app_card(self, _used):
+        from django.core.cache import cache
+        cache.clear()
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            plan = Plan.objects.create(name="1 Hour", slug="app1", price_kes=10, duration_minutes=60)
+        c = Customer.objects.create(phone="254712345670")
+        Subscription.objects.create(customer=c, plan=plan, radius_password="111111",
+                                    expires_at=timezone.now() + timedelta(hours=1))
+        self.client.post("/me/", {"phone": "0712345670", "pin": "111111"})
+        html = self.client.get("/me/").content.decode()
+        self.assertIn("Get the Kredoh app", html)
+        self.assertIn('class="applink"', html)

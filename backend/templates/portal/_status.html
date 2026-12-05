@@ -24,6 +24,7 @@
   <p class="muted">You have no active package{% if me.last_plan %} (last one: {{ me.last_plan }}){% endif %}.</p>
   <a class="button" href="{% url 'portal-index' %}#buy">Buy a package</a>
   {% endif %}
+  {% if me.active %}{% include "portal/_app_link.html" %}{% endif %}
   <form method="post" action="{% url 'portal-forget' %}">{% csrf_token %}
     <button type="submit" class="linkish">Not you? Forget this device</button>
   </form>

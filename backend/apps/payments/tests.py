@@ -142,6 +142,7 @@ class WaitPageTests(TestCase):
         self.assertIn("Connect now", html)
         self.assertIn("Connecting automatically in", html)
         self.assertIn("Copy phone and PIN", html)
+        self.assertIn("Get the Kredoh app", html)
         self.assertNotIn("setTimeout(() => location.href", html)
         status = self.client.get(reverse("portal-status", args=[p.pk])).json()
         self.assertEqual(status["status"], "pending")

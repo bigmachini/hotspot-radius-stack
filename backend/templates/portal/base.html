@@ -44,6 +44,8 @@
     .bar span{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
     details summary{cursor:pointer;font-weight:600;color:var(--brand-dark)}
     footer{text-align:center;color:var(--muted);font-size:.8rem;padding:8px 0 24px}
+    a.applink{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-top:12px;border:1.5px solid var(--brand);border-radius:12px;background:var(--brand-soft);color:var(--ink);text-decoration:none}
+    .applink-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--brand);color:#fff;font-size:.9rem}
   </style>
 </head>
 <body>
@@ -57,6 +59,6 @@
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </main>
-<footer>Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a></footer>
+<footer>Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a> · <a href="https://play.google.com/store/apps/details?id=com.kredoh.app&amp;hl=en" target="_blank" rel="noopener">Get the Kredoh app</a></footer>
 </body>
 </html>
