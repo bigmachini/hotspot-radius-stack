@@ -25,6 +25,7 @@ $(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)
     $(if remain-bytes-total)<div class="row"><span class="muted">Data left</span><strong>$(remain-bytes-total)</strong></div>$(endif)
     <div class="row"><span class="muted">Connected for</span><strong>$(uptime)</strong></div>
     <div class="row"><span class="muted">Used</span><strong>$(bytes-in-nice) down / $(bytes-out-nice) up</strong></div>
+    <p><a href="https://wifi.kredoh.com/me/">Top up or check data left</a></p>
     <form action="$(link-logout)" method="post"><button type="submit">Log out this device</button></form>
   </div>
   <p class="muted">To use your package on this WiFi again, open any page and choose

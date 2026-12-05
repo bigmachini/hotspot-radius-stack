@@ -78,5 +78,5 @@ The `worker` service runs Celery worker and beat in one process. The schedule is
 - Only FreeRADIUS (on `WG_HOST_IP`), the backend and Postgres (both on `127.0.0.1`) publish ports. Every service stays on the `backend` network with no `network_mode`. Keep it that way.
 - Containers have `mem_limit`s and Postgres, Redis and the RADIUS SQL pool are tuned for a small server. The SQL pool starts with 0 connections so FreeRADIUS boots while the database is down; `entrypoint.sh` waits for the database before Django starts.
 - `BACKEND_PORT` must also be changed by hand in `nginx/hotspot.conf`.
-- The portal domain is `hotspot.bigmachini.net` (in `.env.example`, `nginx/hotspot.conf` and `mikrotik/hotspot/login.html`).
+- The portal domain is `wifi.kredoh.com` (in `.env.example`, `nginx/hotspot.conf` and `mikrotik/hotspot/*.html`). The router's hotspot `dns-name` is `login.kredoh.com` (`HOTSPOT_LOGIN_URL`). They must stay different: the router answers its dns-name itself, so using the portal domain there would hijack the portal for hotspot customers.
 - Per the README, the host WireGuard/nginx setup, a real router and live Daraja calls are untested; check `payments/daraja.py` against current Daraja docs before going live.

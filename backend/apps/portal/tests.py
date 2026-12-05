@@ -164,7 +164,7 @@ class CustomerStatusTests(TestCase):
 
 
 class ReceiptTextTests(TestCase):
-    @override_settings(PORTAL_URL="https://hotspot.bigmachini.net")
+    @override_settings(PORTAL_URL="https://wifi.kredoh.com")
     def test_receipt_has_package_expiry_pin_and_link(self):
         from apps.payments.tasks import receipt_text
         with mock.patch("apps.plans.signals.sync_plan_group"):
@@ -175,7 +175,7 @@ class ReceiptTextTests(TestCase):
         self.assertIn("Paid TLK1ABC", text)
         self.assertIn("7 Days", text)
         self.assertIn("PIN 654321", text)
-        self.assertIn("https://hotspot.bigmachini.net/me/", text)
+        self.assertIn("https://wifi.kredoh.com/me/", text)
         self.assertLessEqual(len(text), 160 * 2)
 
     def test_no_provider_sends_nothing(self):

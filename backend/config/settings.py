@@ -165,7 +165,7 @@ MPESA = {
 
 # Router hotspot login page, used when the customer reached the portal without the
 # router's link_login (opened the site directly, or the parameters were lost).
-HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://wifi.bigmachini.net/login")
+HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://login.kredoh.com/login")
 
 # --- SMS (optional, e.g. Africa's Talking) ---
 SMS = {

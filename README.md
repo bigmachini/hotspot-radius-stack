@@ -56,14 +56,14 @@ To use another port, set `BACKEND_PORT` in `.env` and change the `server 127.0.0
 
 ```bash
 sudo cp nginx/hotspot.conf /etc/nginx/sites-available/hotspot.conf
-# server_name is already hotspot.bigmachini.net
+# server_name is already wifi.kredoh.com
 sudo ln -s /etc/nginx/sites-available/hotspot.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo apt install -y certbot python3-certbot-nginx   # if certbot is not installed yet
-sudo certbot --nginx -d hotspot.bigmachini.net                 # gets the certificate and adds the 443 server block
+sudo certbot --nginx -d wifi.kredoh.com                 # gets the certificate and adds the 443 server block
 ```
 
-`certbot --nginx` adds the HTTPS server and the HTTP-to-HTTPS redirect for you. Daraja callbacks need a valid certificate, so test `https://hotspot.bigmachini.net/admin/` before you set up M-Pesa.
+`certbot --nginx` adds the HTTPS server and the HTTP-to-HTTPS redirect for you. Daraja callbacks need a valid certificate, so test `https://wifi.kredoh.com/admin/` before you set up M-Pesa.
 
 ### Quick test
 
@@ -189,11 +189,15 @@ Replace everything in `< >` with the values from the wg-easy client file (sectio
 /system identity set name=Shop1
 
 # Let customers reach the payment portal before they log in
-/ip hotspot walled-garden add dst-host=hotspot.bigmachini.net
+/ip hotspot walled-garden add dst-host=wifi.kredoh.com
+/ip hotspot walled-garden ip add dst-host=wifi.kredoh.com action=accept
+# The router's own login page name (HOTSPOT_LOGIN_URL). It must NOT be the portal domain:
+# the router answers its dns-name itself, which would hide the portal from customers.
+/ip hotspot profile set [find name=hsprof1] dns-name=login.kredoh.com
 # The router has no hotspot yet (checked 2026-12-05). Run this after creating it with /ip hotspot setup.
 ```
 
-Then upload `mikrotik/hotspot/login.html` to the router's `hotspot/` folder (Winbox **Files**, drag and drop), replacing the default one. It already points to `https://hotspot.bigmachini.net`. It sends customers to the portal with the router's login link, their MAC and IP.
+Then upload `mikrotik/hotspot/login.html`, `alogin.html` and `status.html` to the router's `hotspot/` folder (Winbox **Files**, drag and drop), replacing the default one. It already points to `https://wifi.kredoh.com`. It sends customers to the portal with the router's login link, their MAC and IP.
 
 Check it: `/interface wireguard peers print` should show a recent `last-handshake`, `/ping <WG_HOST_IP>` should answer, and `/radius monitor 0` shows requests and accepts.
 
