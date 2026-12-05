@@ -1,10 +1,11 @@
 from django.contrib import admin, messages
+from unfold.admin import ModelAdmin, TabularInline
 
 from .models import Customer, Subscription
 from .services import end_subscription
 
 
-class SubscriptionInline(admin.TabularInline):
+class SubscriptionInline(TabularInline):
     model = Subscription
     extra = 0
     fields = ("plan", "router", "starts_at", "expires_at", "status")
@@ -14,7 +15,7 @@ class SubscriptionInline(admin.TabularInline):
 
 
 @admin.register(Customer)
-class CustomerAdmin(admin.ModelAdmin):
+class CustomerAdmin(ModelAdmin):
     list_display = ("phone", "name", "created_at", "current_plan")
     search_fields = ("phone", "name")
     inlines = [SubscriptionInline]
@@ -26,7 +27,7 @@ class CustomerAdmin(admin.ModelAdmin):
 
 
 @admin.register(Subscription)
-class SubscriptionAdmin(admin.ModelAdmin):
+class SubscriptionAdmin(ModelAdmin):
     list_display = ("customer", "plan", "router", "starts_at", "expires_at", "status")
     list_filter = ("status", "plan", "router")
     search_fields = ("customer__phone", "mac_address")

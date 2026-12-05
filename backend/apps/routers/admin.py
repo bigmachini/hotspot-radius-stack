@@ -1,4 +1,5 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin
 
 from apps.radius.models import RadAcct
 
@@ -6,7 +7,7 @@ from .models import Router
 
 
 @admin.register(Router)
-class RouterAdmin(admin.ModelAdmin):
+class RouterAdmin(ModelAdmin):
     list_display = ("name", "location", "tunnel_ip", "wg_peer_name", "online_users", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name", "location", "tunnel_ip")

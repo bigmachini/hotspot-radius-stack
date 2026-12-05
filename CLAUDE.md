@@ -71,7 +71,7 @@ The portal matches a request to a `Router` row by name, which must equal the rou
 
 The `worker` service runs Celery worker and beat in one process. The schedule is `CELERY_BEAT_SCHEDULE` in `config/settings.py`. `RADIUS_INTERIM_INTERVAL` sets both the interim update interval sent to routers and the stale-session cutoff (three intervals).
 
-`apps/reports` has no tables of its own: its pages are proxy models registered in the Django admin.
+`apps/reports` has no tables of its own: its pages are proxy models registered in the Django admin. The admin uses django-unfold (pinned below 0.111, which needs Python 3.13): admin classes subclass `unfold.admin.ModelAdmin` / `TabularInline`, the sidebar and site title are `UNFOLD` in `config/settings.py`, and the dashboard is `apps/reports/dashboard.py` with `templates/admin/index.html`. A new admin page needs a sidebar entry there too. Admin tests (`apps/reports/tests`) need `collectstatic` first, because of the manifest storage.
 
 ## Constraints
 

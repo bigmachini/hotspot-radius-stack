@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% load unfold %}
+
+{% block title %}Dashboard | {{ site_title }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-8">
+    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {% for k in kpis %}
+            {% component "unfold/components/card.html" with title=k.title footer=k.footer %}
+                {% component "unfold/components/text.html" %}
+                    <span class="font-semibold text-2xl text-important">{{ k.value }}</span>
+                {% endcomponent %}
+            {% endcomponent %}
+        {% endfor %}
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-2">
+        {% component "unfold/components/card.html" with title="Revenue by plan, last 30 days" %}
+            {% if plan_table.rows %}
+                {% component "unfold/components/table.html" with table=plan_table card_included=1 striped=1 %}{% endcomponent %}
+            {% else %}
+                <p class="text-subtle">No sales yet.</p>
+            {% endif %}
+        {% endcomponent %}
+
+        {% component "unfold/components/card.html" with title="Latest payments" %}
+            {% if recent_table.rows %}
+                {% component "unfold/components/table.html" with table=recent_table card_included=1 striped=1 %}{% endcomponent %}
+            {% else %}
+                <p class="text-subtle">No payments yet.</p>
+            {% endif %}
+        {% endcomponent %}
+    </div>
+</div>
+{% endblock %}

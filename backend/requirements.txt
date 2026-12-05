@@ -3,6 +3,7 @@ psycopg[binary]>=3.2,<4
 dj-database-url>=2.2
 gunicorn>=23
 whitenoise>=6.7
+django-unfold>=0.110.1,<0.111   # admin theme; 0.111+ needs Python 3.13
 celery[redis]>=5.4,<6
 requests>=2.32
 pyrad>=2.4

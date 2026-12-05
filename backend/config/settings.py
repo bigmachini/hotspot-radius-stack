@@ -31,6 +31,7 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
 INSTALLED_APPS = [
+    "unfold",  # admin theme, must come before django.contrib.admin
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -172,4 +173,55 @@ SMS = {
     "USERNAME": env("SMS_USERNAME", ""),
     "API_KEY": env("SMS_API_KEY", ""),
     "SENDER_ID": env("SMS_SENDER_ID", ""),
+}
+
+
+# --- Admin theme (django-unfold) ---
+from django.urls import reverse_lazy  # noqa: E402
+
+
+def _nav(title, icon, url_name):
+    return {"title": title, "icon": icon, "link": reverse_lazy(url_name)}
+
+
+UNFOLD = {
+    "SITE_TITLE": "Bigmachini WiFi",
+    "SITE_HEADER": "Bigmachini WiFi",
+    "SITE_SYMBOL": "wifi",
+    "SITE_URL": "/",
+    "SHOW_VIEW_ON_SITE": False,
+    "DASHBOARD_CALLBACK": "apps.reports.dashboard.dashboard_callback",
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+        "navigation": [
+            {"title": "Dashboard", "items": [_nav("Dashboard", "dashboard", "admin:index")]},
+            {"title": "Sales", "separator": True, "items": [
+                _nav("Payments", "payments", "admin:payments_payment_changelist"),
+                _nav("M-Pesa callbacks", "receipt_long", "admin:payments_mpesacallback_changelist"),
+                _nav("Plans", "sell", "admin:plans_plan_changelist"),
+            ]},
+            {"title": "Customers", "separator": True, "items": [
+                _nav("Customers", "group", "admin:customers_customer_changelist"),
+                _nav("Subscriptions", "card_membership", "admin:customers_subscription_changelist"),
+                _nav("Online now", "wifi", "admin:reports_onlineuser_changelist"),
+            ]},
+            {"title": "Network", "separator": True, "items": [
+                _nav("Routers", "router", "admin:routers_router_changelist"),
+                _nav("Accounting sessions", "history", "admin:radius_radacct_changelist"),
+                _nav("Login attempts", "login", "admin:radius_radpostauth_changelist"),
+                _nav("User checks", "key", "admin:radius_radcheck_changelist"),
+                _nav("User replies", "reply", "admin:radius_radreply_changelist"),
+                _nav("User groups", "group_work", "admin:radius_radusergroup_changelist"),
+                _nav("Group replies", "tune", "admin:radius_radgroupreply_changelist"),
+            ]},
+            {"title": "Reports", "separator": True, "items": [
+                _nav("Sales report", "bar_chart", "admin:reports_salesreport_changelist"),
+            ]},
+            {"title": "Staff", "separator": True, "collapsible": True, "items": [
+                _nav("Users", "person", "admin:auth_user_changelist"),
+                _nav("Groups", "admin_panel_settings", "admin:auth_group_changelist"),
+            ]},
+        ],
+    },
 }

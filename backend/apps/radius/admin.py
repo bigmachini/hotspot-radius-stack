@@ -1,33 +1,34 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin
 
 from .models import RadAcct, RadCheck, RadGroupReply, RadPostAuth, RadReply, RadUserGroup
 
 
 @admin.register(RadCheck)
-class RadCheckAdmin(admin.ModelAdmin):
+class RadCheckAdmin(ModelAdmin):
     list_display = ("username", "attribute", "op", "value")
     search_fields = ("username",)
 
 
 @admin.register(RadReply)
-class RadReplyAdmin(admin.ModelAdmin):
+class RadReplyAdmin(ModelAdmin):
     list_display = ("username", "attribute", "op", "value")
     search_fields = ("username",)
 
 
 @admin.register(RadUserGroup)
-class RadUserGroupAdmin(admin.ModelAdmin):
+class RadUserGroupAdmin(ModelAdmin):
     list_display = ("username", "groupname", "priority")
     search_fields = ("username", "groupname")
 
 
 @admin.register(RadGroupReply)
-class RadGroupReplyAdmin(admin.ModelAdmin):
+class RadGroupReplyAdmin(ModelAdmin):
     list_display = ("groupname", "attribute", "op", "value")
     list_filter = ("groupname",)
 
 
-class ReadOnlyAdmin(admin.ModelAdmin):
+class ReadOnlyAdmin(ModelAdmin):
     def has_add_permission(self, request):
         return False
 
