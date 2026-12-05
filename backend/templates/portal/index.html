@@ -1,6 +1,7 @@
 {% extends "portal/base.html" %}
 {% block content %}
 <h1>Buy WiFi</h1>
+{% if plans %}
 <form method="post" action="{% url 'portal-buy' %}" class="card">
   {% csrf_token %}
   {% for p in plans %}
@@ -10,12 +11,18 @@
     <strong>KES {{ p.price_kes }}</strong>
   </label>
   {% endfor %}
-  {{ form.plan.errors }}
+  {% if form.plan.errors %}<p class="err">Please choose a package.</p>{% endif %}
   <p><label for="id_phone">M-Pesa number</label></p>
   {{ form.phone }} <span class="err">{{ form.phone.errors|striptags }}</span>
   <button type="submit">Pay with M-Pesa</button>
   <p class="muted">You'll get a prompt on your phone. Enter your M-Pesa PIN to pay.</p>
 </form>
+{% else %}
+<div class="card">
+  <p><strong>No packages available right now.</strong></p>
+  <p class="muted">Please try again later or ask the shop attendant.</p>
+</div>
+{% endif %}
 
 <details class="card">
   <summary>Already paid?</summary>

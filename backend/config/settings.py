@@ -76,14 +76,14 @@ TEMPLATES = [
 
 # One PostgreSQL database shared with FreeRADIUS. Django's own tables live
 # next to radcheck/radreply/radacct; the RADIUS tables are unmanaged models.
-# External database, set by DB_* in .env. DATABASE_URL, if set, overrides them.
+# The stack's postgres service. docker-compose.yml sets DB_* explicitly (DATABASE_URL, if set, overrides them).
 if env("DATABASE_URL"):
     DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=60)}
 else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "HOST": env("DB_HOST", "localhost"),
+            "HOST": env("DB_HOST", "postgres"),
             "PORT": env("DB_PORT", "5432"),
             "NAME": env("DB_NAME", "radius"),
             "USER": env("DB_USER", "radius"),

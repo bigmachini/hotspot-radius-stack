@@ -105,6 +105,8 @@ Buying again while time is left adds the new time on top and switches to the new
 
 FreeRADIUS also refuses logins after `Expiration` and caps `Session-Timeout` to the time left, so access ends on time even if the worker is down.
 
+On a fresh database, migrations add three starter packages: **1 Hour (KES 10, 2M/5M)**, **24 Hours (KES 50, 3M/8M)** and **7 Days (KES 250, 3M/10M)**. Edit prices, speeds and names in **Admin → Plans**, or untick *Is active* to hide one. With no active plans, the portal shows "No packages available".
+
 **First setup in the admin:**
 1. **Routers**: add each site. `Name` must equal the router's `/system identity`, and `Tunnel IP` its WireGuard address.
 2. **Plans**: add your packages. Speed is upload/download, e.g. `2M/5M`.

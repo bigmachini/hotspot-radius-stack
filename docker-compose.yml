@@ -52,6 +52,7 @@ services:
   freeradius:
     build: ./freeradius
     image: hotspot-freeradius:3.2.11
+    pull_policy: build
     container_name: hotspot-freeradius
     restart: unless-stopped
     # Bound to the host's WireGuard IP only. The host must have that IP (wg0 up) before
@@ -88,6 +89,7 @@ services:
     # Django billing app: captive portal, M-Pesa STK push + callback, admin, reports.
     build: ./backend
     image: hotspot-backend:latest
+    pull_policy: build    # rebuild on every "up", so the image never lags behind the code
     container_name: hotspot-backend
     restart: unless-stopped
     # Loopback only: the host's nginx proxies to it. Reaches routers for CoA/Disconnect
@@ -103,6 +105,7 @@ services:
     env_file: .env
     environment: &backend_env
       RUN_MIGRATIONS: "1"
+      # Set here, not in .env, so a stray DB_HOST in .env can't point Django at localhost.
       # entrypoint.sh also waits until the database answers before starting.
       DB_HOST: postgres
       DB_PORT: "5432"
