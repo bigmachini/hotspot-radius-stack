@@ -5,15 +5,16 @@ Docker Compose stack for a MikroTik Hotspot paid by M-Pesa, sized for a 1 to 2 G
 | Service | What it does | Exposed publicly |
 |---|---|---|
 | `freeradius` | FreeRADIUS 3.2.11 with `rlm_sql` on PostgreSQL. Auth `1812`, acct `1813` | Only on `WG_HOST_IP` (the host's WireGuard IP), so only through the tunnel |
+| `postgres` | PostgreSQL 16 with the standard FreeRADIUS schema (`radcheck`, `radreply`, `radusergroup`, `radgroupreply`, `radacct`, `radpostauth`, `nas`), loaded automatically on first start | No. Host-only on `127.0.0.1:25432` for admin tools |
 | `backend` | Django 5.2 billing app: captive portal, M-Pesa STK push and callback, admin, reports | Through the host's nginx (`127.0.0.1:28000`) |
 | `worker` | Celery worker + beat: payment reconciliation, expiring packages, data caps, disconnects, SMS | No |
 | `redis` | Celery broker | No |
 
-WireGuard, nginx and **PostgreSQL are not in this stack**: they run outside it, using your existing setup. Django and FreeRADIUS share one external PostgreSQL database (`DB_*` in `.env`). FreeRADIUS is published only on the host's WireGuard IP, and the containers reach routers' tunnel IPs through the host's routes. The worker uses that to send **CoA / Disconnect** requests to a router on UDP `3799` (to kick a user when the time runs out, or change their speed).
+WireGuard and nginx are **not** in this stack: they run on the host, using your existing setup. PostgreSQL **is** in the stack; every service is on one Docker network and reaches it as `postgres:5432`. FreeRADIUS is published only on the host's WireGuard IP, and the containers reach routers' tunnel IPs through the host's routes. The worker uses that to send **CoA / Disconnect** requests to a router on UDP `3799` (to kick a user when the time runs out, or change their speed).
 
 ```
  MikroTik ──WireGuard──► host wg0 (WG_HOST_IP, e.g. 10.8.0.1)
-                           ├─ :1812/:1813 udp ──► freeradius container ──► your PostgreSQL (DB_HOST)
+                           ├─ :1812/:1813 udp ──► freeradius container ──► postgres container
                            └─ ◄── CoA/Disconnect :3799 from backend/worker (masqueraded to WG_HOST_IP)
  Customer phone ──HTTPS──► host nginx ──► 127.0.0.1:28000 (backend)
  Safaricom Daraja ──callback──► host nginx ──► backend
@@ -21,47 +22,7 @@ WireGuard, nginx and **PostgreSQL are not in this stack**: they run outside it, 
 
 ## 1. Deploy on the server
 
-Works on Ubuntu 22.04/24.04 or Debian 12, on a server that already runs nginx and wg-easy (WireGuard) with `network_mode: host`, plus your own PostgreSQL. Prepare the database first (next section).
-
-### External PostgreSQL (do this first)
-
-The stack has no database of its own. Django and FreeRADIUS share one database on your PostgreSQL server. Give them a **dedicated database and user** (`radius`), not an existing app's user such as Odoo's. Use a password of letters and digits only (`openssl rand -hex 24`), because FreeRADIUS passes it on unquoted.
-
-**Default: through Cloudflare Access (`db-tunnel`).** Your database is published as `pg.bigmachini.net` behind Cloudflare Access. The `db-tunnel` service runs `cloudflared access tcp` inside the stack and exposes the database as `db-tunnel:5432` on the stack's Docker network only (no published port). The host's own `cloudflared` on `127.0.0.1:6107` is not used, because containers can't reach the host's loopback. `.env` defaults: `DB_HOST=db-tunnel`, `DB_PORT=5432`, `DB_SSLMODE=disable` (the tunnel already encrypts).
-
-If the Access application for `pg.bigmachini.net` requires a login, create a service token (Zero Trust > Access > Service Auth), add a **Service Auth** rule for it to the application's policy, and put it in `.env` as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. A container can't do a browser login.
-
-**1. Create the database and user** with an admin account, through the tunnel. `AS_USER` connects as that user and asks for its password. It needs the `CREATEROLE` and `CREATEDB` rights; if it doesn't have them, run the same SQL as the `postgres` superuser on the database server.
-
-```bash
-cp .env.example .env && nano .env                     # at least DB_PASSWORD (and the CF_ACCESS_* token if needed)
-AS_USER=<admin user> sh scripts/psql.sh -d postgres \
-  -c "CREATE USER radius WITH PASSWORD 'PASTE_DB_PASSWORD';" \
-  -c "CREATE DATABASE radius OWNER radius;"
-```
-
-**2. Allow the `radius` user in the database server's `pg_hba.conf`** for the address the tunnel connects from (the same rule your Odoo user uses usually works, with `radius` as database and user), and reload PostgreSQL there.
-
-*Alternative: Postgres on this same server* (`DB_HOST=host.docker.internal`, its port, `DB_SSLMODE=prefer`). The containers reach it through Docker's bridge from `DOCKER_SUBNET` (`172.30.50.0/24`):
-
-```bash
-sudo -u postgres psql -c "CREATE USER radius WITH PASSWORD 'PASTE_DB_PASSWORD';" -c "CREATE DATABASE radius OWNER radius;"
-echo "host radius radius 172.30.50.0/24 scram-sha-256" | sudo tee -a "$(sudo -u postgres psql -tAc 'SHOW hba_file')"
-sudo sed -i "s/^#\?listen_addresses.*/listen_addresses = '*'/" "$(sudo -u postgres psql -tAc 'SHOW config_file')"
-sudo systemctl restart postgresql
-sudo ufw allow from 172.30.50.0/24 to any port 5432 proto tcp   # only if ufw is active
-```
-
-*Alternative: Postgres reachable directly*: set `DB_HOST` to its address and `DB_SSLMODE=require`, and allow this server's public IP in its `pg_hba.conf` (`hostssl radius radius <this server IP>/32 scram-sha-256`) and firewall. The `db-tunnel` service then idles unused.
-
-**3. Load the RADIUS tables.** `scripts/init-db.sh` runs `postgres/init/01-freeradius-schema.sql` as `DB_USER` with a throwaway `postgres:16` client container, so the host needs no `psql`. With `DB_HOST=db-tunnel` it starts `db-tunnel` first and connects over the stack network. It is safe to run again. `--sample-plans` also loads `02-sample-plans.sql` (example `plan_1hr`, `plan_24hr`, `plan_7day` groups), so use it only once:
-
-```bash
-sh scripts/init-db.sh --sample-plans
-sh scripts/psql.sh -c '\dt'      # should list radacct, radcheck, radgroupreply, radusergroup, nas, ...
-```
-
-Django creates its own tables when the `backend` container starts, and it waits up to `DB_WAIT_SECONDS` (120) for the database instead of crash-looping. FreeRADIUS also starts without the database and connects when it can.
+Works on Ubuntu 22.04/24.04 or Debian 12, on a server that already runs nginx and wg-easy (WireGuard) with `network_mode: host`.
 
 ### Start the stack
 
@@ -72,16 +33,18 @@ curl -fsSL https://get.docker.com | sh
 # Copy this folder to the server, then:
 cd hotspot-radius-stack
 cp .env.example .env
-nano .env        # set DOMAIN, WG_HOST_IP, WG_SUBNET, DB_*, RADIUS_SECRET,
+nano .env        # set DOMAIN, WG_HOST_IP, WG_SUBNET, POSTGRES_PASSWORD, RADIUS_SECRET,
                  # DJANGO_SECRET_KEY, MPESA_*, MPESA_CALLBACK_TOKEN
                  # openssl rand -base64 24   gives good random secrets
 
+docker compose down --remove-orphans   # clears containers from older versions of this stack
 docker compose up -d --build
-docker compose ps
+docker compose ps                      # postgres should be "healthy"
+docker compose logs --tail=30 backend  # "Database is reachable.", then migrations
 docker compose exec backend python manage.py createsuperuser
 ```
 
-Django runs its migrations automatically when the `backend` container starts. The admin is at `https://DOMAIN/admin/`.
+Postgres runs everything in `postgres/init/` **only on the first start** (empty `pgdata` volume): the FreeRADIUS schema and the example plan groups (`plan_1hr`, `plan_24hr`, `plan_7day`). Django runs its migrations automatically when the `backend` container starts, after waiting for the database. Open psql with `sh scripts/psql.sh`, or from the host at `127.0.0.1:25432` (`POSTGRES_HOST_PORT`). The admin is at `https://DOMAIN/admin/`.
 
 Before starting, point an A record for `DOMAIN` at the server. On the cloud provider's firewall (and `ufw` if you use it) open only **22/tcp, 80/tcp, 443/tcp** and your WireGuard port (usually 51820/udp). Ports 28000, 1812 and 1813 stay closed to the internet: the backend is bound to `127.0.0.1`, and FreeRADIUS to `WG_HOST_IP` only.
 
@@ -237,10 +200,10 @@ Check it: `/interface wireguard peers print` should show a recent `last-handshak
 ## Notes
 
 - **Secrets**: only `.env.example` is included, with placeholders. Keep `.env` out of git (see `.gitignore`).
-- **Backups**: back up your external database as usual, e.g. `sudo -u postgres pg_dump radius | gzip > radius-$(date +%F).sql.gz`. Your WireGuard keys live in `/etc/wireguard/` on the host, so back that up with the server.
+- **Backups**: `docker compose exec postgres pg_dump -U radius radius | gzip > radius-$(date +%F).sql.gz`. `docker compose down -v` deletes the database volume, so never add `-v` unless you mean it. Your WireGuard keys live in `/etc/wireguard/` on the host, so back that up with the server.
 - **Housekeeping**: `radacct` and `radpostauth` grow every day. Delete or archive old rows monthly.
 - **IPv6**: the FreeRADIUS image's IPv6 listeners are removed at build time because Docker networks are IPv4-only by default.
 - **Callback security**: the callback URL has a secret token. You can also allow only Safaricom's published callback IPs on that path in `nginx/hotspot.conf` (an example is commented out there).
 - **Memory**: in testing the whole stack used about 400 MB, so a 1 GB VPS is enough to start. Add 1 GB of swap as a safety margin.
-- **Database user**: FreeRADIUS and Django share one Postgres user (`DB_USER`). For production, give FreeRADIUS its own user with access to the RADIUS tables only.
+- **Database user**: FreeRADIUS and Django share one Postgres user (`POSTGRES_USER`). For production, give FreeRADIUS its own user with access to the RADIUS tables only.
 - **Tested** in Docker: PAP login against SQL (Accept with plan attributes, Reject on wrong password), accounting rows in `radacct`, `radpostauth` logging, and sending a Disconnect-Request. For Django: migrations, every admin page, the portal pages, a simulated M-Pesa callback (with a wrong token refused and a duplicate ignored), the resulting login accepted by FreeRADIUS with the plan's speed, data cap and `Session-Timeout`, and the expiry and data-cap jobs. Not tested: the host WireGuard and nginx setup, a real router, and live Daraja calls (the STK push was mocked).
