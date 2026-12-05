@@ -1,13 +1,13 @@
 <!-- Upload to the router's hotspot folder (Files > hotspot/login.html), replacing the default.
-     Replace portal.example.co.ke with your DOMAIN, and add it to the walled garden. -->
+     Points to DOMAIN (hotspot.bigmachini.net). Add it to the hotspot walled garden. -->
 <html>
 <head>
-<meta http-equiv="refresh" content="0; url=https://portal.example.co.ke/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">
+<meta http-equiv="refresh" content="0; url=https://hotspot.bigmachini.net/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
 </head>
 <body>
 $(if error)<p>$(error)</p>$(endif)
-<p>Redirecting to the payment page… <a href="https://portal.example.co.ke/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">Continue</a></p>
+<p>Redirecting to the payment page… <a href="https://hotspot.bigmachini.net/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">Continue</a></p>
 </body>
 </html>

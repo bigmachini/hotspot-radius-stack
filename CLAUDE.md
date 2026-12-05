@@ -77,5 +77,5 @@ The `worker` service runs Celery worker and beat in one process. The schedule is
 - Only FreeRADIUS (on `WG_HOST_IP`) and the backend (on `127.0.0.1`) publish ports. Keep it that way.
 - Containers have `mem_limit`s and Postgres, Redis and the RADIUS SQL pool are tuned for a small server.
 - `BACKEND_PORT` must also be changed by hand in `nginx/hotspot.conf`.
-- The portal domain `portal.example.co.ke` is a placeholder in `nginx/hotspot.conf` and `mikrotik/hotspot/login.html`.
+- The portal domain is `hotspot.bigmachini.net` (in `.env.example`, `nginx/hotspot.conf` and `mikrotik/hotspot/login.html`).
 - Per the README, the host WireGuard/nginx setup, a real router and live Daraja calls are untested; check `payments/daraja.py` against current Daraja docs before going live.
