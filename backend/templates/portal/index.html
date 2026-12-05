@@ -1,4 +1,5 @@
 {% extends "portal/base.html" %}
+{% block top_action %}{% if not me.active %}<a class="pill" href="#relogin" id="pill-relogin">Already paid? Log in</a>{% endif %}{% endblock %}
 {% block content %}
 {% if me %}
 <h1>My WiFi</h1>
@@ -30,7 +31,7 @@
 </div>
 {% endif %}
 
-{% if not me.active %}<details class="card">
+{% if not me.active %}<details class="card" id="relogin">
   <summary>Already paid?</summary>
   <form method="post" action="{% url 'portal-relogin' %}">
     {% csrf_token %}
@@ -42,6 +43,17 @@
 </details>{% endif %}
 {% if not me %}<p class="muted"><a href="{% url 'portal-me' %}">Check my package</a> (time and data left)</p>{% endif %}
 <script>
+  // The header pill opens "Already paid?" and scrolls to it.
+  const pill = document.getElementById("pill-relogin");
+  if (pill) pill.addEventListener("click", (ev) => {
+    const d = document.getElementById("relogin");
+    if (!d) return;
+    ev.preventDefault();
+    d.open = true;
+    d.scrollIntoView({behavior: "smooth", block: "start"});
+    const phone = d.querySelector('[name="phone"]');
+    if (phone && !phone.value) setTimeout(() => phone.focus({preventScroll: true}), 300);
+  });
   // Prefill "Already paid?" with the details saved on this device after a payment.
   try {
     const saved = JSON.parse(localStorage.getItem("hotspot_login") || "null");

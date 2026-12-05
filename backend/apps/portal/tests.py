@@ -184,3 +184,10 @@ class ReceiptTextTests(TestCase):
                 mock.patch("apps.payments.sms.requests.post") as post:
             self.assertFalse(send_sms("254700000001", "hi"))
         post.assert_not_called()
+
+
+class HeaderPillTests(TestCase):
+    def test_already_paid_pill_links_to_relogin(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('href="#relogin" id="pill-relogin"', html)
+        self.assertIn('id="relogin"', html)

@@ -14,7 +14,13 @@
     body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:var(--ink)}
     header.brand{background:linear-gradient(90deg,var(--brand),var(--brand-2));height:6px}
     main{max-width:440px;margin:0 auto;padding:16px 20px 32px}
-    .logo{display:block;margin:12px auto 4px;text-align:center}.logo img{height:52px;width:auto}
+    .top{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0 4px}
+    .top:has(.pill){justify-content:space-between}
+    .logo{display:block;min-width:0}.logo img{display:block;height:52px;width:auto;max-width:100%}
+    .top:has(.pill) .logo img{height:40px}
+    a.pill{flex:none;white-space:nowrap;padding:8px 14px;border-radius:999px;background:var(--brand);color:#fff;font-size:.85rem;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgba(125,76,245,.3)}
+    a.pill:hover{background:var(--brand-dark)}
+    @media (max-width:340px){.top:has(.pill) .logo img{height:32px} a.pill{padding:7px 10px;font-size:.8rem}}
     .tagline{text-align:center;color:var(--muted);font-size:.9rem;margin:0 0 8px}
     h1{font-size:1.45rem;margin:18px 0 6px;color:var(--ink)} h2{font-size:1.15rem;margin:26px 0 6px}
     a{color:var(--brand-dark)}
@@ -43,7 +49,10 @@
 <body>
 <header class="brand"></header>
 <main>
-  <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></a>
+  <div class="top">
+    <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></a>
+    {% block top_action %}{% endblock %}
+  </div>
   <p class="tagline">Kredoh WiFi · pay with M-Pesa</p>
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
