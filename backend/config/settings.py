@@ -21,6 +21,8 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 DOMAIN = env("DOMAIN", "localhost")
 ALLOWED_HOSTS = [DOMAIN, "localhost", "127.0.0.1", "backend"]
 CSRF_TRUSTED_ORIGINS = [f"https://{DOMAIN}"]
+# Public portal address, used in SMS receipts.
+PORTAL_URL = env("PORTAL_URL", f"https://{DOMAIN}").rstrip("/")
 
 # Behind the host's nginx (TLS terminated there; it sets X-Forwarded-Proto)
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -115,6 +117,10 @@ LOGGING = {
 
 # --- Celery ---
 CELERY_BROKER_URL = env("REDIS_URL", "redis://redis:6379/0")
+
+# Shared cache (Redis db 1), so the PIN-guess limit counts across all web workers.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache",
+                      "LOCATION": env("CACHE_URL", "redis://redis:6379/1")}}
 CELERY_RESULT_BACKEND = None
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_ACKS_LATE = True
@@ -158,7 +164,7 @@ MPESA = {
 
 # Router hotspot login page, used when the customer reached the portal without the
 # router's link_login (opened the site directly, or the parameters were lost).
-HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://10.10.0.1/login")
+HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://wifi.bigmachini.net/login")
 
 # --- SMS (optional, e.g. Africa's Talking) ---
 SMS = {

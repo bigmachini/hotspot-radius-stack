@@ -1,0 +1,17 @@
+{% extends "portal/base.html" %}
+{% block title %}My package{% endblock %}
+{% block content %}
+<h1>My package</h1>
+{% if me %}
+  {% include "portal/_status.html" %}
+{% else %}
+<form method="post" class="card">
+  {% csrf_token %}
+  <p class="muted">Enter the phone number you paid with and the PIN from your payment or SMS.</p>
+  <p>{{ relogin.phone.label_tag }}</p>{{ relogin.phone }}
+  <p>{{ relogin.pin.label_tag }}</p>{{ relogin.pin }}
+  <button type="submit">Show my package</button>
+</form>
+<p><a href="{% url 'portal-index' %}">Buy a package</a></p>
+{% endif %}
+{% endblock %}

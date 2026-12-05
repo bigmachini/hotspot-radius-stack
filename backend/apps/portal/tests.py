@@ -50,3 +50,137 @@ class ReloginTests(TestCase):
     def test_link_to_other_site_is_rejected(self):
         resp = self.post(link_login="https://evil.example/steal")
         self.assertEqual(resp["Location"], "/")
+
+
+MB = 1024 * 1024
+
+
+@override_settings(HOTSPOT_LOGIN_URL="http://wifi.example/login")
+@mock.patch("apps.radius.services.bytes_used_since", return_value=300 * MB)
+class CustomerStatusTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            self.plan = Plan.objects.create(name="24 Hours", slug="t24", price_kes=50, duration_minutes=1440,
+                                            data_limit_mb=1000)
+        self.customer = Customer.objects.create(phone="254712345678")
+        self.sub = Subscription.objects.create(customer=self.customer, plan=self.plan, radius_password="123456",
+                                               expires_at=timezone.now() + timedelta(hours=5, minutes=30))
+
+    def login_with_pin(self, pin="123456"):
+        return self.client.post("/me/", {"phone": "0712345678", "pin": pin})
+
+    def test_unrecognised_visitor_sees_pin_form_not_status(self, _used):
+        html = self.client.get("/me/").content.decode()
+        self.assertIn("Show my package", html)
+        self.assertNotIn("Time left", html)
+        self.assertNotIn("Time left", self.client.get("/").content.decode())
+
+    def test_phone_and_pin_shows_status_and_remembers_browser(self, _used):
+        resp = self.login_with_pin()
+        self.assertRedirects(resp, "/me/", fetch_redirect_response=False)
+        cookie = resp.cookies["hs_customer"]
+        self.assertTrue(cookie["httponly"])
+        html = self.client.get("/me/").content.decode()
+        self.assertIn("24 Hours", html)
+        self.assertIn("5 h 29 min", html)
+        self.assertIn("700 MB", html)  # data left
+        self.assertIn("300 MB used of 1000 MB", html)
+        # The home page now shows the status card and a top-up, prefilled with the phone.
+        home = self.client.get("/").content.decode()
+        self.assertIn("Time left", home)
+        self.assertIn("Top up", home)
+        self.assertIn('value="0712345678"', home)
+        self.assertNotIn(">123456<", home)  # the PIN is never shown on the status card
+
+    def test_wrong_pin_does_not_recognise(self, _used):
+        resp = self.login_with_pin("000000")
+        self.assertNotIn("hs_customer", resp.cookies)
+        self.assertIn("PIN doesn&#x27;t match", resp.content.decode())
+
+    def test_pin_guessing_is_limited(self, _used):
+        for _ in range(5):
+            self.login_with_pin("000000")
+        resp = self.login_with_pin()  # even the right PIN is refused while locked
+        self.assertNotIn("hs_customer", resp.cookies)
+        self.assertIn("Too many wrong PINs", resp.content.decode())
+
+    def test_forged_cookie_is_ignored(self, _used):
+        self.client.cookies["hs_customer"] = str(self.customer.pk)
+        self.assertIn("Show my package", self.client.get("/me/").content.decode())
+        # MAC/IP from the URL are not trusted either.
+        self.assertNotIn("Time left", self.client.get("/", {"mac": "AA:BB:CC:DD:EE:FF", "ip": "10.10.0.5"})
+                         .content.decode())
+
+    def test_forget_me_clears_cookie(self, _used):
+        self.login_with_pin()
+        self.client.post("/me/forget/")
+        self.assertIn("Show my package", self.client.get("/me/").content.decode())
+
+    def test_payment_success_remembers_browser(self, _used):
+        from apps.payments.models import Payment
+        p = Payment.objects.create(phone="254712345678", plan=self.plan, amount=50, checkout_request_id="ws_s",
+                                   status=Payment.Status.SUCCESS)
+        self.sub.payment = p
+        self.sub.save()
+        session = self.client.session
+        session["payments"] = [p.pk]
+        session.save()
+        resp = self.client.get(f"/status/{p.pk}/")
+        self.assertIn("hs_customer", resp.cookies)
+        self.assertIn("Time left", self.client.get("/").content.decode())
+
+    def test_recognised_customer_connects_without_pin(self, _used):
+        self.login_with_pin()
+        self.client.get("/", {"link_login": "http://wifi.example/login", "router": "router-1"})
+        self.assertIn("Connect this device", self.client.get("/").content.decode())
+        resp = self.client.post("/connect/")
+        self.assertTrue(resp["Location"].startswith("http://wifi.example/login?"))
+        self.assertIn("password=123456", resp["Location"])
+
+    def test_connect_without_cookie_is_refused(self, _used):
+        resp = self.client.post("/connect/")
+        self.assertEqual(resp["Location"], "/")
+
+    def test_expired_customer_sees_buy_prompt(self, _used):
+        self.login_with_pin()
+        self.sub.status = Subscription.Status.EXPIRED
+        self.sub.save()
+        html = self.client.get("/me/").content.decode()
+        self.assertIn("no active package", html)
+        self.assertIn("last one: 24 Hours", html)
+
+    def test_unlimited_plan_shows_usage(self, _used):
+        Plan.objects.filter(pk=self.plan.pk).update(data_limit_mb=None)
+        self.login_with_pin()
+        html = self.client.get("/me/").content.decode()
+        self.assertIn("Unlimited", html)
+        self.assertIn("300 MB used so far", html)
+
+    def test_relogin_also_remembers_browser(self, _used):
+        resp = self.client.post("/relogin/", {"phone": "0712345678", "pin": "123456"})
+        self.assertIn("hs_customer", resp.cookies)
+
+
+class ReceiptTextTests(TestCase):
+    @override_settings(PORTAL_URL="https://hotspot.bigmachini.net")
+    def test_receipt_has_package_expiry_pin_and_link(self):
+        from apps.payments.tasks import receipt_text
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            plan = Plan.objects.create(name="7 Days", slug="t7", price_kes=250, duration_minutes=60)
+        sub = Subscription.objects.create(customer=Customer.objects.create(phone="254700000001"), plan=plan,
+                                          radius_password="654321", expires_at=timezone.now() + timedelta(days=7))
+        text = receipt_text(sub, "TLK1ABC")
+        self.assertIn("Paid TLK1ABC", text)
+        self.assertIn("7 Days", text)
+        self.assertIn("PIN 654321", text)
+        self.assertIn("https://hotspot.bigmachini.net/me/", text)
+        self.assertLessEqual(len(text), 160 * 2)
+
+    def test_no_provider_sends_nothing(self):
+        from apps.payments.sms import send_sms
+        with override_settings(SMS={"PROVIDER": "", "USERNAME": "", "API_KEY": "", "SENDER_ID": ""}), \
+                mock.patch("apps.payments.sms.requests.post") as post:
+            self.assertFalse(send_sms("254700000001", "hi"))
+        post.assert_not_called()

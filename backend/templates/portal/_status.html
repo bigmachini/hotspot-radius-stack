@@ -1,0 +1,30 @@
+{# Package status for a recognised customer. Needs `me` (apps.portal.customer.package_status) and `hs`. #}
+<div class="card ok" id="my-package">
+  {% if me.active %}
+  <p><strong>{{ me.plan }}</strong> <span class="muted">· {{ me.phone }}</span></p>
+  <div class="cred"><span class="muted">Time left</span><strong class="big">{{ me.time_left }}</strong></div>
+  <p class="muted">Until {{ me.expires|date:"D j M, H:i" }}</p>
+  {% if me.data_left %}
+  <div class="cred"><span class="muted">Data left</span><strong class="big">{{ me.data_left }}</strong></div>
+  <div class="bar"><span style="width:{{ me.data_pct }}%"></span></div>
+  <p class="muted">{{ me.used }} used of {{ me.limit }}</p>
+  {% elif me.used %}
+  <div class="cred"><span class="muted">Data</span><strong>Unlimited</strong></div>
+  <p class="muted">{{ me.used }} used so far</p>
+  {% endif %}
+  {% if hs.link_login %}
+  <form method="post" action="{% url 'portal-connect' %}">{% csrf_token %}
+    <button type="submit">Connect this device</button>
+  </form>
+  {% endif %}
+  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Top up</a>
+  <p class="muted">A top-up adds its time on top of what you have left.</p>
+  {% else %}
+  <p><strong>Welcome back, {{ me.phone }}</strong></p>
+  <p class="muted">You have no active package{% if me.last_plan %} (last one: {{ me.last_plan }}){% endif %}.</p>
+  <a class="button" href="{% url 'portal-index' %}#buy">Buy a package</a>
+  {% endif %}
+  <form method="post" action="{% url 'portal-forget' %}">{% csrf_token %}
+    <button type="submit" class="linkish">Not you? Forget this device</button>
+  </form>
+</div>

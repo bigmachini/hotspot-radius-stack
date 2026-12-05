@@ -2,6 +2,7 @@ import logging
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 
 from . import daraja
@@ -42,8 +43,11 @@ def send_receipt_sms(subscription_id: int):
 
     sub = Subscription.objects.select_related("customer", "plan", "payment").get(pk=subscription_id)
     receipt = sub.payment.mpesa_receipt if sub.payment else ""
-    send_sms(
-        sub.customer.phone,
-        f"Paid {receipt}. WiFi {sub.plan.name} active until {timezone.localtime(sub.expires_at):%d %b %H:%M}. "
-        f"Login: {sub.radius_username} PIN: {sub.radius_password}",
-    )
+    send_sms(sub.customer.phone, receipt_text(sub, receipt))
+
+
+def receipt_text(sub, receipt: str = "") -> str:
+    paid = f"Paid {receipt}. " if receipt else "Paid. "
+    return (f"{paid}WiFi {sub.plan.name} active until {timezone.localtime(sub.expires_at):%d %b %H:%M}. "
+            f"Phone {sub.radius_username} PIN {sub.radius_password}. "
+            f"Balance and top up: {settings.PORTAL_URL}/me/")

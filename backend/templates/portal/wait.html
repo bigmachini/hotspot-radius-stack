@@ -21,6 +21,7 @@
     <p class="muted" id="countdown"></p>
     <button type="button" class="secondary" id="cancel">Wait, don't connect yet</button>
     <p class="muted">Lost connection later? Open any page on this WiFi and use <strong>Already paid?</strong> with your phone and PIN.</p>
+    <p class="muted">See your time and data left, or top up, any time at <a href="{% url 'portal-me' %}">{{ request.get_host }}/me</a>. This phone is remembered, so you won't need the PIN here.</p>
   </div>
 </template>
 

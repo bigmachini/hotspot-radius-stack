@@ -87,7 +87,7 @@ Code is in `backend/`. Django and FreeRADIUS share one PostgreSQL database: Djan
 | `payments` | Daraja client (`daraja.py`), STK push, callback at `/mpesa/callback/<token>/`, raw callbacks stored for audits, SMS receipts |
 | `radius` | Unmanaged models over `radcheck`, `radreply`, `radusergroup`, `radgroupreply`, `radacct`, `radpostauth`, plus CoA/Disconnect (`coa.py`) |
 | `routers` | Each MikroTik site, its WireGuard peer label and tunnel IP |
-| `portal` | Captive portal: pick a plan, pay, wait page, then automatic login on the router. "Already paid?" log-in with phone + PIN |
+| `portal` | Captive portal: pick a plan, pay, wait page, then automatic login on the router. "Already paid?" log-in with phone + PIN. `/me/` shows time and data left: a browser that paid, or entered phone + PIN once, is remembered by a signed cookie (90 days) and can top up or connect without the PIN. MAC/IP from the router are never trusted for this |
 | `reports` | Admin pages: sales by day, plan and site, and who is online now (with a Disconnect action) |
 
 **Payment flow:** the router's login page redirects to the portal. The customer picks a plan and enters their number, Django sends the STK push, and the wait page polls. When Safaricom calls back with success, Django creates the subscription, writes `radcheck` (password + `Expiration`) and `radusergroup` (plan), and sends the browser back to the router's `/login` with the phone and PIN. The router asks FreeRADIUS, which accepts and replies with the plan's speed, data cap and the time remaining.

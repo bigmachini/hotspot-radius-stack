@@ -1,6 +1,12 @@
 {% extends "portal/base.html" %}
 {% block content %}
-<h1>Buy WiFi</h1>
+{% if me %}
+<h1>My WiFi</h1>
+{% include "portal/_status.html" %}
+<h2 id="buy">{% if me.active %}Top up{% else %}Buy WiFi{% endif %}</h2>
+{% else %}
+<h1 id="buy">Buy WiFi</h1>
+{% endif %}
 {% if plans %}
 <form method="post" action="{% url 'portal-buy' %}" class="card">
   {% csrf_token %}
@@ -24,7 +30,7 @@
 </div>
 {% endif %}
 
-<details class="card">
+{% if not me.active %}<details class="card">
   <summary>Already paid?</summary>
   <form method="post" action="{% url 'portal-relogin' %}">
     {% csrf_token %}
@@ -33,7 +39,8 @@
     <p>{{ relogin.pin.label_tag }}</p>{{ relogin.pin }}
     <button type="submit">Log in</button>
   </form>
-</details>
+</details>{% endif %}
+{% if not me %}<p class="muted"><a href="{% url 'portal-me' %}">Check my package</a> (time and data left)</p>{% endif %}
 <script>
   // Prefill "Already paid?" with the details saved on this device after a payment.
   try {
