@@ -1,0 +1,129 @@
+# Hotspot billing stack: FreeRADIUS + PostgreSQL + Django/Celery/Redis.
+# WireGuard (wg-easy, network_mode: host) and nginx run on the host, not in this stack.
+#
+# Network layout
+#   - Published on the host:
+#       WG_HOST_IP:1812/udp, WG_HOST_IP:1813/udp   FreeRADIUS, bound only to the host's
+#                                                  WireGuard IP. Routers reach it over the
+#                                                  tunnel; nothing is published on 0.0.0.0.
+#       127.0.0.1:BACKEND_PORT/tcp                 Django backend, loopback only. The host's
+#                                                  nginx terminates HTTPS and proxies to it.
+#   - CoA/Disconnect (UDP 3799) from the backend/worker/freeradius containers to a router's
+#     tunnel IP leaves through the host's routing table to wg0. Docker masquerades it, so the
+#     router sees it coming from WG_HOST_IP (the same address as its RADIUS server).
+#   - PostgreSQL and Redis are only on the internal Docker network.
+
+name: hotspot
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hotspot-postgres
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Africa/Nairobi}
+      POSTGRES_DB: ${POSTGRES_DB:-radius}
+      POSTGRES_USER: ${POSTGRES_USER:-radius}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # Small-server tuning (1-2 GB RAM VPS)
+    command: >
+      postgres
+      -c shared_buffers=64MB
+      -c effective_cache_size=192MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=40
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro   # runs only on first start (empty volume)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+    mem_limit: 256m
+
+  freeradius:
+    build: ./freeradius
+    image: hotspot-freeradius:3.2.11
+    container_name: hotspot-freeradius
+    restart: unless-stopped
+    # Bound to the host's WireGuard IP only. The host must have that IP (wg0 up) before
+    # Docker starts this container, see README "WireGuard on the host".
+    ports:
+      - "${WG_HOST_IP:?set WG_HOST_IP in .env}:1812:1812/udp"
+      - "${WG_HOST_IP}:1813:1813/udp"
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Africa/Nairobi}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:-radius}
+      DB_USER: ${POSTGRES_USER:-radius}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RADIUS_SECRET: ${RADIUS_SECRET:?set RADIUS_SECRET in .env}
+      RADIUS_CLIENTS_CIDR: ${WG_SUBNET:?set WG_SUBNET in .env, e.g. 10.8.0.0/24}
+    # Add "-X" to the command for full debug output while testing:
+    # command: ["-X"]
+    mem_limit: 128m
+
+  redis:
+    image: redis:7-alpine
+    container_name: hotspot-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "noeviction"]
+    networks: [backend]
+    mem_limit: 64m
+
+  backend:
+    # Django billing app: captive portal, M-Pesa STK push + callback, admin, reports.
+    build: ./backend
+    image: hotspot-backend:latest
+    container_name: hotspot-backend
+    restart: unless-stopped
+    # Loopback only: the host's nginx proxies to it. Reaches routers for CoA/Disconnect
+    # through the host's WireGuard routes.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000/tcp"
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    env_file: .env
+    environment: &backend_env
+      RUN_MIGRATIONS: "1"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-radius}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-radius}
+      REDIS_URL: redis://redis:6379/0
+      PUBLIC_BASE_URL: https://${DOMAIN}
+    mem_limit: 320m
+
+  worker:
+    # Celery worker + beat (one process to save RAM): payment reconciliation,
+    # expiring packages, data caps, disconnects, SMS receipts.
+    image: hotspot-backend:latest
+    container_name: hotspot-worker
+    restart: unless-stopped
+    networks: [backend]
+    depends_on:
+      backend:
+        condition: service_started
+    env_file: .env
+    environment:
+      <<: *backend_env
+      RUN_MIGRATIONS: "0"
+    command: ["celery", "-A", "config", "worker", "-B", "--loglevel=INFO", "--concurrency=2",
+              "--schedule=/tmp/celerybeat-schedule"]
+    mem_limit: 320m
+
+
+networks:
+  backend:
+
+volumes:
+  pgdata:

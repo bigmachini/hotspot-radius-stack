@@ -1,0 +1,29 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<h1>Buy WiFi</h1>
+<form method="post" action="{% url 'portal-buy' %}" class="card">
+  {% csrf_token %}
+  {% for p in plans %}
+  <label class="plan">
+    <span><input type="radio" name="plan" value="{{ p.pk }}" {% if forloop.first %}checked{% endif %}> {{ p.name }}
+      {% if p.data_limit_mb %}<span class="muted">· {{ p.data_limit_mb }} MB</span>{% endif %}</span>
+    <strong>KES {{ p.price_kes }}</strong>
+  </label>
+  {% endfor %}
+  {{ form.plan.errors }}
+  <p><label for="id_phone">M-Pesa number</label></p>
+  {{ form.phone }} <span class="err">{{ form.phone.errors|striptags }}</span>
+  <button type="submit">Pay with M-Pesa</button>
+  <p class="muted">You'll get a prompt on your phone. Enter your M-Pesa PIN to pay.</p>
+</form>
+
+<details class="card">
+  <summary>Already paid?</summary>
+  <form method="post" action="{% url 'portal-relogin' %}">
+    {% csrf_token %}
+    <p>{{ relogin.phone.label_tag }}</p>{{ relogin.phone }}
+    <p>{{ relogin.pin.label_tag }}</p>{{ relogin.pin }}
+    <button type="submit">Log in</button>
+  </form>
+</details>
+{% endblock %}

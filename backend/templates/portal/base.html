@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}WiFi{% endblock %}</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f8;color:#1b1f23}
+    main{max-width:420px;margin:0 auto;padding:20px}
+    h1{font-size:1.4rem} .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
+    label.plan{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #d0d7de;border-radius:10px;margin:8px 0}
+    input[type=text],input[type=tel]{width:100%;padding:12px;font-size:1rem;border:1px solid #d0d7de;border-radius:8px;box-sizing:border-box}
+    button{width:100%;padding:14px;font-size:1rem;border:0;border-radius:10px;background:#1a7f37;color:#fff;margin-top:12px}
+    .err{color:#b42318}.muted{color:#57606a;font-size:.9rem}
+  </style>
+</head>
+<body><main>
+  {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main></body>
+</html>

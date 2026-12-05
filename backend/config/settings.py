@@ -1,0 +1,155 @@
+"""Settings come from environment variables (see ../.env.example)."""
+import os
+from pathlib import Path
+
+import dj_database_url
+from celery.schedules import crontab
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def env(name, default=None):
+    return os.environ.get(name, default)
+
+
+def env_bool(name, default=False):
+    return env(name, str(default)).lower() in ("1", "true", "yes", "on")
+
+
+SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key")
+DEBUG = env_bool("DJANGO_DEBUG", False)
+DOMAIN = env("DOMAIN", "localhost")
+ALLOWED_HOSTS = [DOMAIN, "localhost", "127.0.0.1", "backend"]
+CSRF_TRUSTED_ORIGINS = [f"https://{DOMAIN}"]
+
+# Behind the host's nginx (TLS terminated there; it sets X-Forwarded-Proto)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.humanize",
+    "apps.radius",
+    "apps.routers",
+    "apps.plans",
+    "apps.customers",
+    "apps.payments",
+    "apps.portal",
+    "apps.reports",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+# One PostgreSQL database shared with FreeRADIUS. Django's own tables live
+# next to radcheck/radreply/radacct; the RADIUS tables are unmanaged models.
+DATABASES = {
+    "default": dj_database_url.parse(
+        env("DATABASE_URL", "postgresql://radius:radius@localhost:5432/radius"),
+        conn_max_age=60,
+    )
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = env("TZ", "Africa/Nairobi")
+USE_I18N = False
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+}
+
+# --- Celery ---
+CELERY_BROKER_URL = env("REDIS_URL", "redis://redis:6379/0")
+CELERY_RESULT_BACKEND = None
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ACKS_LATE = True
+CELERY_BEAT_SCHEDULE = {
+    "expire-subscriptions": {
+        "task": "apps.customers.tasks.expire_subscriptions",
+        "schedule": 60.0,
+    },
+    "enforce-data-caps": {
+        "task": "apps.customers.tasks.enforce_data_caps",
+        "schedule": 120.0,
+    },
+    "reconcile-pending-payments": {
+        "task": "apps.payments.tasks.reconcile_pending_payments",
+        "schedule": 60.0,
+    },
+    "close-stale-radacct": {
+        "task": "apps.radius.tasks.close_stale_sessions",
+        "schedule": crontab(minute="*/15"),
+    },
+}
+
+# --- RADIUS ---
+RADIUS_SECRET = env("RADIUS_SECRET", "")
+RADIUS_COA_PORT = int(env("RADIUS_COA_PORT", "3799"))
+RADIUS_INTERIM_INTERVAL = int(env("RADIUS_INTERIM_INTERVAL", "300"))
+
+# --- M-Pesa Daraja ---
+MPESA = {
+    "ENV": env("MPESA_ENV", "sandbox"),  # sandbox | production
+    "CONSUMER_KEY": env("MPESA_CONSUMER_KEY", ""),
+    "CONSUMER_SECRET": env("MPESA_CONSUMER_SECRET", ""),
+    "SHORTCODE": env("MPESA_SHORTCODE", ""),          # paybill, or store number for a till
+    "PARTY_B": env("MPESA_PARTY_B", "") or env("MPESA_SHORTCODE", ""),  # till number for Buy Goods
+    "PASSKEY": env("MPESA_PASSKEY", ""),
+    "TRANSACTION_TYPE": env("MPESA_TRANSACTION_TYPE", "CustomerPayBillOnline"),  # or CustomerBuyGoodsOnline
+    "CALLBACK_TOKEN": env("MPESA_CALLBACK_TOKEN", ""),
+    "CALLBACK_BASE_URL": env("PUBLIC_BASE_URL", f"https://{DOMAIN}"),
+    "ACCOUNT_REFERENCE": env("MPESA_ACCOUNT_REFERENCE", "WIFI"),
+}
+
+# --- SMS (optional, e.g. Africa's Talking) ---
+SMS = {
+    "PROVIDER": env("SMS_PROVIDER", ""),  # "" disables SMS; "africastalking"
+    "USERNAME": env("SMS_USERNAME", ""),
+    "API_KEY": env("SMS_API_KEY", ""),
+    "SENDER_ID": env("SMS_SENDER_ID", ""),
+}

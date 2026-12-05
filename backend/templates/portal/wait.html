@@ -1,0 +1,30 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<h1>Check your phone</h1>
+<div class="card" id="box">
+  <p>We sent an M-Pesa prompt for <strong>KES {{ payment.amount }}</strong> ({{ payment.plan.name }}) to {{ payment.phone }}.</p>
+  <p class="muted" id="msg">Waiting for payment…</p>
+</div>
+<script>
+  const box = document.getElementById("box"), msg = document.getElementById("msg");
+  async function poll() {
+    try {
+      const r = await fetch("{% url 'portal-status' payment.pk %}", {cache: "no-store"});
+      const d = await r.json();
+      if (d.status === "success" && d.username) {
+        box.innerHTML = `<p><strong>Paid. You're connected!</strong></p>
+          <p>Login: <strong>${d.username}</strong><br>PIN: <strong>${d.pin}</strong></p>
+          <p class="muted">Keep the PIN to log in again on this WiFi.</p>`;
+        if (d.login_url) setTimeout(() => location.href = d.login_url, 1500);
+        return;
+      }
+      if (d.status !== "pending") {
+        msg.innerHTML = `<span class="err">Payment ${d.status}. ${d.message || ""}</span> <a href="{% url 'portal-index' %}">Try again</a>`;
+        return;
+      }
+    } catch (e) {}
+    setTimeout(poll, 3000);
+  }
+  poll();
+</script>
+{% endblock %}

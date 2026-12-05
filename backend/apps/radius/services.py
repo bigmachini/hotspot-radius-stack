@@ -1,0 +1,81 @@
+"""Write RADIUS rows for plans and subscriptions.
+
+FreeRADIUS reads these on every Access-Request, so changes take effect on the
+customer's next login. Use apps.radius.coa to change a session that is already online.
+"""
+from datetime import datetime
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from .models import RadAcct, RadCheck, RadGroupReply, RadReply, RadUserGroup
+
+FOUR_GB = 2**32
+
+
+def expiration_value(dt: datetime) -> str:
+    """Format for FreeRADIUS's Expiration attribute, in the server's local time zone.
+
+    rlm_expiration rejects logins after this time and caps Session-Timeout
+    to the time remaining, so access ends even if the Celery worker is down.
+    """
+    return timezone.localtime(dt).strftime("%d %b %Y %H:%M:%S")
+
+
+@transaction.atomic
+def sync_plan_group(plan) -> None:
+    """Mirror a Plan into radgroupreply (speed and per-session data limit)."""
+    group = plan.radius_group
+    RadGroupReply.objects.filter(groupname=group).delete()
+    rows = [
+        ("Acct-Interim-Interval", str(settings.RADIUS_INTERIM_INTERVAL)),
+    ]
+    if plan.rate_limit:
+        rows.append(("Mikrotik-Rate-Limit", plan.rate_limit))
+    if plan.data_limit_mb:
+        total = plan.data_limit_mb * 1024 * 1024
+        rows.append(("Mikrotik-Total-Limit", str(total % FOUR_GB)))
+        if total >= FOUR_GB:
+            rows.append(("Mikrotik-Total-Limit-Gigawords", str(total // FOUR_GB)))
+    RadGroupReply.objects.bulk_create(
+        [RadGroupReply(groupname=group, attribute=a, op=":=", value=v) for a, v in rows]
+    )
+
+
+@transaction.atomic
+def provision_user(username: str, password: str, group: str, expires_at: datetime) -> None:
+    """Create or replace the RADIUS login for a paid subscription.
+
+    Devices per login are limited on the router (hotspot user profile shared-users).
+    """
+    RadCheck.objects.filter(username=username).delete()
+    RadReply.objects.filter(username=username).delete()
+    RadUserGroup.objects.filter(username=username).delete()
+
+    RadCheck.objects.bulk_create([
+        RadCheck(username=username, attribute="Cleartext-Password", op=":=", value=password),
+        RadCheck(username=username, attribute="Expiration", op=":=", value=expiration_value(expires_at)),
+    ])
+    RadUserGroup.objects.create(username=username, groupname=group, priority=1)
+
+
+@transaction.atomic
+def deprovision_user(username: str) -> None:
+    """Remove the login so the user cannot sign in again."""
+    RadCheck.objects.filter(username=username).delete()
+    RadReply.objects.filter(username=username).delete()
+    RadUserGroup.objects.filter(username=username).delete()
+
+
+def open_sessions(username: str):
+    return RadAcct.objects.filter(username=username, acctstoptime__isnull=True)
+
+
+def bytes_used_since(username: str, since: datetime) -> int:
+    total = 0
+    for row in RadAcct.objects.filter(username=username, acctstarttime__gte=since).only(
+        "acctinputoctets", "acctoutputoctets"
+    ):
+        total += row.total_bytes
+    return total

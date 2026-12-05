@@ -1,0 +1,81 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+MikroTik Hotspot billing paid by M-Pesa: Docker Compose stack of FreeRADIUS 3.2, PostgreSQL 16, Django 5.2, Celery and Redis, sized for a 1–2 GB VPS. WireGuard (wg-easy) and nginx run on the host, not in the stack. `README.md` covers deployment, WireGuard and RouterOS setup.
+
+## Commands
+
+All services need `.env` (copy `.env.example`). Compose refuses to start without `POSTGRES_PASSWORD`, `WG_HOST_IP`, `WG_SUBNET` and `RADIUS_SECRET`.
+
+```bash
+docker compose up -d --build
+docker compose up -d --build backend worker      # after any change under backend/
+docker compose logs -f backend worker
+docker compose exec backend python manage.py <command>
+
+# FreeRADIUS: test login, and full debug output
+sh scripts/add-test-user.sh testuser testpass plan_1hr
+docker compose exec freeradius sh -c 'radtest testuser testpass 127.0.0.1 0 "$RADIUS_SECRET"'
+docker compose stop freeradius && docker compose run --rm freeradius -X
+
+# CoA / Disconnect by hand
+sh scripts/coa.sh disconnect <username> <router_tunnel_ip>
+sh scripts/coa.sh rate <username> <router_tunnel_ip> 2M/5M
+```
+
+The backend image copies the source in (no bind mount), so files generated inside a running container are lost on rebuild. To write migrations into the repo, or to run code without rebuilding, mount `backend/` and bypass the entrypoint (`entrypoint.sh` is only made executable inside the image):
+
+```bash
+docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py makemigrations
+```
+
+The `backend` container runs `migrate` and `collectstatic` on start; `worker` shares the image and does neither.
+
+There are no tests or linter configured yet. Tests would use Django's runner:
+
+```bash
+docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py test apps.payments
+# single test: ... manage.py test apps.payments.tests.SomeTestCase.test_name
+```
+
+The test database will not contain the RADIUS tables (see below), so tests that touch them must create those tables first.
+
+## Architecture
+
+### One database, two owners
+
+Django and FreeRADIUS share one PostgreSQL database with no sync layer. Django writes the RADIUS rows, FreeRADIUS reads them on each Access-Request and writes `radacct` / `radpostauth`.
+
+- The RADIUS tables come from `postgres/init/*.sql`, which runs **only on an empty `pgdata` volume**. `backend/apps/radius/models.py` maps them with `managed = False`, so Django migrations never create or alter them. A schema change needs both the SQL file and the model, plus manual SQL on existing deployments.
+- `freeradius/` only overrides `clients.conf` and the `sql` module. There is one shared secret (`RADIUS_SECRET`) and one trusted subnet (`WG_SUBNET`) for all routers; the `nas` table is not read.
+
+### How access is granted and ended
+
+- **Plan → RADIUS group.** A `post_save` signal on `Plan` (`apps/plans/signals.py`) calls `sync_plan_group`, which deletes and rewrites all `radgroupreply` rows for `plan_<slug>`. Manual edits to those rows are lost on the next save, queryset `.update()` skips the sync, and renaming a slug leaves the old group behind. The groups in `02-sample-plans.sql` have no matching `Plan` rows.
+- **Purchase.** `portal.views.buy` → `payments.services.start_payment` (STK push) → result arrives by callback (`payments.views.stk_callback`) or by the `reconcile_pending_payments` task → both go through `apply_result` → `customers.services.activate_from_payment` → `radius.services.provision_user`.
+- `apply_result` and `activate_from_payment` must stay idempotent: Safaricom retries callbacks and the reconcile task can report the same payment. The callback view returns success even when processing raises. A success found by STK query has no M-Pesa receipt number.
+- **Login.** The customer's phone (`2547XXXXXXXX`, via `customers/phone.py`) is the RADIUS username; a 6-digit PIN on the `Subscription` is the password. The browser is redirected to the router's `/login` with both, so the router's hotspot profile needs `http-pap`.
+- **Renewal** marks the current subscription `superseded`, adds the new duration on top of the remaining time, switches to the new plan and issues a new PIN. `provision_user` replaces all of the user's RADIUS rows.
+- **Ending** goes through `customers.services.end_subscription` (expiry, data cap, admin cancel). It removes the RADIUS login and disconnects live sessions only if the customer has no other active subscription.
+- Expiry is also enforced by FreeRADIUS through the `Expiration` check attribute, so it works when the worker is down. Its value is written in Django's local time (`TZ`), which must match the FreeRADIUS container's.
+
+### Talking to routers
+
+`apps/radius/coa.py` sends Disconnect / CoA (UDP 3799) with pyrad to the `nasipaddress` of each open `radacct` row, which is the router's WireGuard IP. pyrad only knows the attributes listed in `apps/radius/dictionary`; add any new one there first.
+
+The portal matches a request to a `Router` row by name, which must equal the router's `/system identity` (passed in by `mikrotik/hotspot/login.html`).
+
+### Background jobs and admin
+
+The `worker` service runs Celery worker and beat in one process. The schedule is `CELERY_BEAT_SCHEDULE` in `config/settings.py`. `RADIUS_INTERIM_INTERVAL` sets both the interim update interval sent to routers and the stale-session cutoff (three intervals).
+
+`apps/reports` has no tables of its own: its pages are proxy models registered in the Django admin.
+
+## Constraints
+
+- Only FreeRADIUS (on `WG_HOST_IP`) and the backend (on `127.0.0.1`) publish ports. Keep it that way.
+- Containers have `mem_limit`s and Postgres, Redis and the RADIUS SQL pool are tuned for a small server.
+- `BACKEND_PORT` must also be changed by hand in `nginx/hotspot.conf`.
+- The portal domain `portal.example.co.ke` is a placeholder in `nginx/hotspot.conf` and `mikrotik/hotspot/login.html`.
+- Per the README, the host WireGuard/nginx setup, a real router and live Daraja calls are untested; check `payments/daraja.py` against current Daraja docs before going live.
