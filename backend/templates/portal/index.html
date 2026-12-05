@@ -28,6 +28,7 @@
   <summary>Already paid?</summary>
   <form method="post" action="{% url 'portal-relogin' %}">
     {% csrf_token %}
+    {% for k, v in hs.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <p>{{ relogin.phone.label_tag }}</p>{{ relogin.phone }}
     <p>{{ relogin.pin.label_tag }}</p>{{ relogin.pin }}
     <button type="submit">Log in</button>

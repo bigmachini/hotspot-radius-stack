@@ -156,6 +156,10 @@ MPESA = {
     "ACCOUNT_REFERENCE": env("MPESA_ACCOUNT_REFERENCE", "WIFI"),
 }
 
+# Router hotspot login page, used when the customer reached the portal without the
+# router's link_login (opened the site directly, or the parameters were lost).
+HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://10.10.0.1/login")
+
 # --- SMS (optional, e.g. Africa's Talking) ---
 SMS = {
     "PROVIDER": env("SMS_PROVIDER", ""),  # "" disables SMS; "africastalking"

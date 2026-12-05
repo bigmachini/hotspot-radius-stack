@@ -36,7 +36,8 @@ def _remember_router_params(request):
 
 
 def _router_login_url(hs: dict, username: str, password: str) -> str | None:
-    link = hs.get("link_login", "")
+    # The router's own login link if we have it, else the configured hotspot login page.
+    link = hs.get("link_login", "") or settings.HOTSPOT_LOGIN_URL
     parsed = urlparse(link)
     # Only redirect to a plain router login URL, never to an arbitrary site
     if parsed.scheme not in ("http", "https") or not parsed.path.endswith("/login"):
@@ -98,16 +99,29 @@ def status(request, pk):
 @require_POST
 def relogin(request):
     """Customer already paid (e.g. new device or reconnect): phone + PIN."""
-    hs = request.session.get(SESSION_KEY, {})
+    hs = _remember_router_params(request)
+    # Router parameters can also come back as hidden fields from the form.
+    for k in ("link_login", "dst", "mac", "ip", "router"):
+        if request.POST.get(k) and not hs.get(k):
+            hs[k] = request.POST[k]
+    request.session[SESSION_KEY] = hs
     form = ReloginForm(request.POST)
-    if form.is_valid():
-        customer = Customer.objects.filter(phone=form.cleaned_data["phone"]).first()
-        sub = customer.active_subscription() if customer else None
-        if sub and sub.radius_password == form.cleaned_data["pin"]:
-            url = _router_login_url(hs, sub.radius_username, sub.radius_password)
-            if url:
-                return redirect(url)
-            messages.info(request, "Connect to the WiFi and open any page to log in.")
-            return redirect("portal-index")
-    messages.error(request, "No active package for that phone and PIN.")
-    return redirect("portal-index")
+    if not form.is_valid():
+        messages.error(request, "Enter your phone number and the 6-digit PIN from your payment.")
+        return redirect("portal-index")
+    customer = Customer.objects.filter(phone=form.cleaned_data["phone"]).first()
+    sub = customer.active_subscription() if customer else None
+    if not sub:
+        log.info("Relogin: no active package for %s", form.cleaned_data["phone"])
+        messages.error(request, "There's no active package for that phone number. It may have expired.")
+        return redirect("portal-index")
+    if sub.radius_password != form.cleaned_data["pin"]:
+        log.info("Relogin: wrong PIN for %s", form.cleaned_data["phone"])
+        messages.error(request, "That PIN doesn't match. Use the PIN shown after payment (or in your SMS).")
+        return redirect("portal-index")
+    url = _router_login_url(hs, sub.radius_username, sub.radius_password)
+    if not url:
+        messages.error(request, "We couldn't reach the WiFi login. Connect to the WiFi and try again.")
+        return redirect("portal-index")
+    log.info("Relogin: sending %s to router login %s", sub.radius_username, urlparse(url).netloc)
+    return redirect(url)
