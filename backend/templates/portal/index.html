@@ -9,7 +9,7 @@
 <h1 id="buy">Buy WiFi</h1>
 {% endif %}
 {% if plans %}
-<form method="post" action="{% url 'portal-buy' %}" class="card">
+<form method="post" action="{% url 'portal-buy' %}" class="card" id="buy-form">
   {% csrf_token %}
   {% for p in plans %}
   <label class="plan">
@@ -21,7 +21,7 @@
   {% if form.plan.errors %}<p class="err">Please choose a package.</p>{% endif %}
   <p><label for="id_phone">M-Pesa number</label></p>
   {{ form.phone }} <span class="err">{{ form.phone.errors|striptags }}</span>
-  <button type="submit">Pay with M-Pesa</button>
+  <button type="submit" id="pay-btn">Pay with M-Pesa</button>
   <p class="muted">You'll get a prompt on your phone. Enter your M-Pesa PIN to pay.</p>
 </form>
 {% else %}
@@ -43,6 +43,24 @@
 </details>{% endif %}
 {% if not me %}<p class="muted"><a href="{% url 'portal-me' %}">Check my package</a> (time and data left)</p>{% endif %}
 <script>
+  // One tap only: block the Pay button as soon as the form is sent.
+  const buyForm = document.getElementById("buy-form");
+  if (buyForm) buyForm.addEventListener("submit", (ev) => {
+    if (buyForm.dataset.sent) { ev.preventDefault(); return; }
+    buyForm.dataset.sent = "1";
+    const btn = document.getElementById("pay-btn");
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = "Sending M-Pesa prompt…";
+  });
+  // Coming back with the browser's Back button: let them pay again.
+  window.addEventListener("pageshow", (ev) => {
+    if (ev.persisted && buyForm) {
+      delete buyForm.dataset.sent;
+      const btn = document.getElementById("pay-btn");
+      btn.disabled = false; btn.removeAttribute("aria-busy"); btn.textContent = "Pay with M-Pesa";
+    }
+  });
   // The header pill opens "Already paid?" and scrolls to it.
   const pill = document.getElementById("pill-relogin");
   if (pill) pill.addEventListener("click", (ev) => {

@@ -6,12 +6,15 @@ browser back to the router's /login with the username and PIN, and the router
 authenticates them against FreeRADIUS.
 """
 import logging
+from datetime import timedelta
 from urllib.parse import urlencode, urlparse
 
 from django.conf import settings
+from django.core.cache import cache
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.payments.daraja import DarajaError
@@ -25,6 +28,8 @@ from .forms import BuyForm, ReloginForm
 
 log = logging.getLogger(__name__)
 SESSION_KEY = "hotspot"
+# How long one STK prompt blocks another to the same phone (Safaricom prompts time out in about a minute).
+STK_WINDOW = timedelta(seconds=90)
 
 
 def _remember_router_params(request):
@@ -42,7 +47,9 @@ def _router_login_url(hs: dict, username: str, password: str) -> str | None:
     # Only redirect to a plain router login URL, never to an arbitrary site
     if parsed.scheme not in ("http", "https") or not parsed.path.endswith("/login"):
         return None
-    return f"{link}?{urlencode({'username': username, 'password': password, 'dst': hs.get('dst', '')})}"
+    # Always land on AFTER_LOGIN_URL: the router's dst is usually a phone's captive-portal
+    # check URL (connectivitycheck, captive.apple.com and so on), which makes no sense to show.
+    return f"{link}?{urlencode({'username': username, 'password': password, 'dst': settings.AFTER_LOGIN_URL})}"
 
 
 def _portal_context(request, hs, form=None):
@@ -65,11 +72,26 @@ def buy(request):
     form = BuyForm(request.POST)
     if not form.is_valid():
         return render(request, "portal/index.html", _portal_context(request, hs, form))
+    phone = form.cleaned_data["phone"]
+    # One M-Pesa prompt per phone at a time: double taps, refreshes and a second device
+    # must not send several STK pushes. A recent pending payment from this browser is
+    # reused; one from anywhere else is refused (its wait page would show their PIN).
+    recent = (Payment.objects.filter(phone=phone, status=Payment.Status.PENDING,
+                                     created_at__gte=timezone.now() - STK_WINDOW)
+              .order_by("-created_at").first())
+    if recent and recent.pk in request.session.get("payments", []):
+        return redirect("portal-wait", pk=recent.pk)
+    # The short lock covers two taps that arrive together, before either payment row exists.
+    if recent or not cache.add(f"stk-lock:{phone}", 1, 15):
+        messages.error(request, "We've just sent an M-Pesa prompt to that number. Check your phone, "
+                                "or try again in a minute.")
+        return redirect("portal-index")
     router = Router.objects.filter(name=hs.get("router"), is_active=True).first() if hs.get("router") else None
     try:
-        payment = start_payment(phone=form.cleaned_data["phone"], plan=form.cleaned_data["plan"],
+        payment = start_payment(phone=phone, plan=form.cleaned_data["plan"],
                                 router=router, mac_address=hs.get("mac", "")[:17])
     except DarajaError as exc:
+        cache.delete(f"stk-lock:{phone}")  # nothing was sent, so let them retry straight away
         log.warning("STK push failed: %s", exc)
         messages.error(request, "We couldn't send the M-Pesa prompt. Please try again.")
         return redirect("portal-index")

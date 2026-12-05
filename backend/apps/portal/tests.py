@@ -33,7 +33,7 @@ class ReloginTests(TestCase):
     def test_router_link_login_from_hidden_field_is_used(self):
         resp = self.post(link_login="http://10.10.0.1/login", dst="http://example.com/")
         self.assertTrue(resp["Location"].startswith("http://10.10.0.1/login?"))
-        self.assertIn("dst=http%3A%2F%2Fexample.com%2F", resp["Location"])
+        self.assertIn("dst=https%3A%2F%2Fwww.google.com%2F", resp["Location"])  # not the phone's check URL
 
     def test_wrong_pin_shows_error(self):
         resp = self.post(pin="000000")
@@ -221,3 +221,55 @@ class AppLinkTemplateTests(TestCase):
         html = render_to_string("portal/_app_link.html")
         self.assertNotIn("walled garden", html)
         self.assertIn("Get it on Google Play", html)
+
+
+class DoubleTapTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            self.plan = Plan.objects.create(name="1 Hour", slug="dt1", price_kes=10, duration_minutes=60)
+
+    def buy(self, client=None):
+        return (client or self.client).post("/buy/", {"plan": self.plan.pk, "phone": "0712345678"})
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_dt", "MerchantRequestID": "m"})
+    def test_second_tap_reuses_pending_payment(self, push):
+        from apps.payments.models import Payment
+        first = self.buy()
+        second = self.buy()
+        self.assertEqual(push.call_count, 1)
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(first["Location"], second["Location"])
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_dt2", "MerchantRequestID": "m"})
+    def test_other_browser_is_refused_and_cannot_see_payment(self, push):
+        from django.test import Client
+        self.buy()
+        other = self.buy(Client())
+        self.assertEqual(other["Location"], "/")
+        self.assertEqual(push.call_count, 1)
+
+    @mock.patch("apps.payments.daraja.stk_push", side_effect=[{"CheckoutRequestID": "ws_dt3a", "MerchantRequestID": "m"},
+                                                              {"CheckoutRequestID": "ws_dt3b", "MerchantRequestID": "m"}])
+    def test_can_pay_again_after_cancel(self, push):
+        from apps.payments.models import Payment
+        self.buy()
+        Payment.objects.update(status=Payment.Status.CANCELLED)
+        from django.core.cache import cache
+        cache.clear()  # the 15 s double-tap lock has passed
+        self.buy()
+        self.assertEqual(push.call_count, 2)
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_failed_push_releases_lock(self, push):
+        from apps.payments.daraja import DarajaError
+        push.side_effect = [DarajaError("down"), {"CheckoutRequestID": "ws_dt4", "MerchantRequestID": "m"}]
+        self.buy()
+        self.buy()
+        self.assertEqual(push.call_count, 2)
+
+    def test_pay_button_blocks_after_tap(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('id="pay-btn"', html)
+        self.assertIn("btn.disabled = true", html)
