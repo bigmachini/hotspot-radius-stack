@@ -50,8 +50,9 @@ def index(request):
                                                  "hs": hs, "relogin": ReloginForm()})
 
 
-@require_POST
 def buy(request):
+    if request.method != "POST":  # e.g. a refresh or a shared link: show the plans again
+        return redirect("portal-index")
     hs = request.session.get(SESSION_KEY, {})
     form = BuyForm(request.POST)
     if not form.is_valid():

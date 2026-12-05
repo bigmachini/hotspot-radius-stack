@@ -12,6 +12,9 @@ from .services import handle_callback
 
 log = logging.getLogger(__name__)
 
+# The acknowledgement Daraja expects; always returned so Safaricom does not retry.
+ACK = {"ResultCode": 0, "ResultDesc": "Accepted"}
+
 
 @csrf_exempt
 @require_POST
@@ -27,7 +30,11 @@ def stk_callback(request, token):
     try:
         body = json.loads(request.body)
     except ValueError:
-        return JsonResponse({"ResultCode": 1, "ResultDesc": "Bad JSON"}, status=400)
+        log.error("M-Pesa callback with invalid JSON: %r", request.body[:2000])
+        return JsonResponse(ACK)
+    if not isinstance(body, dict):
+        log.error("M-Pesa callback with unexpected JSON: %r", body)
+        return JsonResponse(ACK)
 
     checkout_id = body.get("Body", {}).get("stkCallback", {}).get("CheckoutRequestID", "")
     record = MpesaCallback.objects.create(
@@ -42,5 +49,6 @@ def stk_callback(request, token):
             record.save(update_fields=["payment"])
     except Exception:
         # Still acknowledge, so Safaricom does not retry forever; the reconcile task re-queries.
-        log.exception("Failed processing callback %s", checkout_id)
-    return JsonResponse({"ResultCode": 0, "ResultDesc": "Accepted"})
+        # The body holds no secrets (result, amount, receipt, phone); it is also stored in MpesaCallback.
+        log.exception("Failed processing callback %s, body: %s", checkout_id, json.dumps(body)[:4000])
+    return JsonResponse(ACK)

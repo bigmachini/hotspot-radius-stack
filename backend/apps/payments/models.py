@@ -22,7 +22,8 @@ class Payment(models.Model):
     checkout_request_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING,
                               db_index=True)
-    result_code = models.IntegerField(null=True, blank=True)
+    # Daraja result codes are usually numeric ("0", "1032") but can be strings ("GV50113").
+    result_code = models.CharField(max_length=20, null=True, blank=True)
     result_desc = models.CharField(max_length=255, blank=True)
     mpesa_receipt = models.CharField(max_length=20, blank=True, db_index=True)
     paid_amount = models.PositiveIntegerField(null=True, blank=True)

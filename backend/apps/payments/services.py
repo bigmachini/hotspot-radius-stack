@@ -11,9 +11,18 @@ from .models import Payment
 
 log = logging.getLogger(__name__)
 
-# Daraja result codes that mean the customer did not pay
-CANCELLED_CODES = {1032}          # request cancelled by user
-TIMEOUT_CODES = {1037, 1019}      # no response from phone / transaction expired
+# Daraja result codes, compared as strings: Safaricom also sends non-numeric codes
+# such as "GV50113", so only exactly "0" means paid.
+SUCCESS_CODE = "0"
+CANCELLED_CODES = {"1032"}          # request cancelled by user
+TIMEOUT_CODES = {"1037", "1019"}    # no response from phone / transaction expired
+
+
+def normalize_result_code(value) -> str:
+    """Daraja sends ResultCode as an int or a string; store and compare it as a string."""
+    if value is None:
+        return ""
+    return str(value).strip()[:20]
 
 
 def start_payment(*, phone, plan, router=None, mac_address="") -> Payment:
@@ -44,15 +53,19 @@ def _parse_mpesa_date(value):
 
 
 @transaction.atomic
-def apply_result(payment: Payment, result_code: int, result_desc: str, metadata: dict | None = None):
-    """Record a final result for a payment (from the callback or an STK query)."""
+def apply_result(payment: Payment, result_code, result_desc: str, metadata: dict | None = None):
+    """Record a final result for a payment (from the callback or an STK query).
+
+    result_code may be an int or a string; anything other than "0" is a failure.
+    """
+    result_code = normalize_result_code(result_code)
     payment = Payment.objects.select_for_update().get(pk=payment.pk)
     if payment.status != Payment.Status.PENDING:
         return payment  # already final; callbacks can be retried by Safaricom
 
     payment.result_code = result_code
     payment.result_desc = (result_desc or "")[:255]
-    if result_code == 0:
+    if result_code == SUCCESS_CODE:
         md = metadata or {}
         paid = md.get("Amount")
         payment.paid_amount = int(float(paid)) if paid is not None else None
@@ -94,4 +107,4 @@ def handle_callback(body: dict):
         log.warning("Callback for unknown CheckoutRequestID %s", checkout_id)
         return None
     metadata = _parse_metadata(cb.get("CallbackMetadata", {}).get("Item"))
-    return apply_result(payment, int(cb.get("ResultCode", -1)), cb.get("ResultDesc", ""), metadata)
+    return apply_result(payment, cb.get("ResultCode"), cb.get("ResultDesc", ""), metadata)

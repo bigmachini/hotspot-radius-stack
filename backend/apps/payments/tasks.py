@@ -22,7 +22,7 @@ def reconcile_pending_payments():
         if not p.checkout_request_id:
             continue
         if p.created_at < now - timedelta(minutes=15):
-            apply_result(p, 1037, "No result after 15 minutes")
+            apply_result(p, "1037", "No result after 15 minutes")
             continue
         try:
             data = daraja.stk_query(p.checkout_request_id)
@@ -33,7 +33,7 @@ def reconcile_pending_payments():
         if code is None:  # still processing
             continue
         # Query results carry no receipt number; the callback fills it if it arrives.
-        apply_result(p, int(code), data.get("ResultDesc", ""), {"Amount": p.amount} if str(code) == "0" else None)
+        apply_result(p, code, data.get("ResultDesc", ""), {"Amount": p.amount} if str(code).strip() == "0" else None)
 
 
 @shared_task
