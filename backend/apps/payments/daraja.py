@@ -51,13 +51,28 @@ def access_token() -> str:
     return token
 
 
-def _password(timestamp: str) -> str:
+def get_password(business_short_code: str, pass_key: str):
+    """Daraja STK password: base64(shortcode + passkey + timestamp).
+
+    Returns (password, timestamp), or None if it fails. The timestamp is Nairobi
+    time, as Daraja expects, whatever the container's own time zone is.
+    """
+    try:
+        timestamp = datetime.now(NAIROBI).strftime("%Y%m%d%H%M%S")
+        data_to_encode = business_short_code + pass_key + timestamp
+        decode_password = base64.b64encode(data_to_encode.encode()).decode("utf-8")
+        return decode_password, timestamp
+    except Exception as ex:
+        log.exception(ex)
+        log.error("get_password Ex", extra={"error": str(ex)})
+
+
+def _password_and_timestamp() -> tuple[str, str]:
     cfg = _cfg()
-    return base64.b64encode(f"{cfg['SHORTCODE']}{cfg['PASSKEY']}{timestamp}".encode()).decode()
-
-
-def _timestamp() -> str:
-    return datetime.now(NAIROBI).strftime("%Y%m%d%H%M%S")
+    result = get_password(str(cfg["SHORTCODE"]), str(cfg["PASSKEY"]))
+    if result is None:
+        raise DarajaError("Could not build the Daraja password (check MPESA_SHORTCODE and MPESA_PASSKEY)")
+    return result
 
 
 def callback_url() -> str:
@@ -67,10 +82,10 @@ def callback_url() -> str:
 
 def stk_push(phone: str, amount: int, description: str) -> dict:
     cfg = _cfg()
-    ts = _timestamp()
+    password, ts = _password_and_timestamp()
     payload = {
         "BusinessShortCode": cfg["SHORTCODE"],
-        "Password": _password(ts),
+        "Password": password,
         "Timestamp": ts,
         "TransactionType": cfg["TRANSACTION_TYPE"],
         "Amount": int(amount),
@@ -95,12 +110,12 @@ def stk_push(phone: str, amount: int, description: str) -> dict:
 
 def stk_query(checkout_request_id: str) -> dict:
     cfg = _cfg()
-    ts = _timestamp()
+    password, ts = _password_and_timestamp()
     r = requests.post(
         f"{_base()}/mpesa/stkpushquery/v1/query",
         json={
             "BusinessShortCode": cfg["SHORTCODE"],
-            "Password": _password(ts),
+            "Password": password,
             "Timestamp": ts,
             "CheckoutRequestID": checkout_request_id,
         },

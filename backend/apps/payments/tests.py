@@ -94,3 +94,35 @@ class BuyGetTests(TestCase):
         resp = self.client.get("/buy/")
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(resp["Location"], reverse("portal-index"))
+
+
+class DarajaPasswordTests(TestCase):
+    def test_get_password_matches_daraja_format(self):
+        import base64
+        from .daraja import get_password
+        password, ts = get_password("174379", "passkey")
+        self.assertRegex(ts, r"^\d{14}$")
+        self.assertEqual(base64.b64decode(password).decode(), f"174379passkey{ts}")
+
+    def test_get_password_failure_returns_none(self):
+        from .daraja import get_password
+        self.assertIsNone(get_password(None, "passkey"))  # None + str raises inside
+
+    def test_stk_push_uses_same_timestamp_for_password(self):
+        import base64
+        from . import daraja
+        cfg = {**settings.MPESA, "SHORTCODE": "174379", "PASSKEY": "pk", "ENV": "sandbox",
+               "CALLBACK_BASE_URL": "https://example.test", "CALLBACK_TOKEN": "t"}
+        resp = mock.Mock(status_code=200, content=b"{}")
+        resp.json.return_value = {"ResponseCode": "0", "CheckoutRequestID": "ws_1"}
+        with self.settings(MPESA=cfg), mock.patch.object(daraja, "access_token", return_value="tok"), \
+                mock.patch.object(daraja.requests, "post", return_value=resp) as post:
+            daraja.stk_push("254712345678", 10, "WiFi test")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(base64.b64decode(payload["Password"]).decode(), f"174379pk{payload['Timestamp']}")
+
+    def test_password_failure_raises_daraja_error(self):
+        from . import daraja
+        with mock.patch.object(daraja, "get_password", return_value=None):
+            with self.assertRaises(daraja.DarajaError):
+                daraja._password_and_timestamp()
