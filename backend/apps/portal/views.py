@@ -56,7 +56,11 @@ def _portal_context(request, hs, form=None):
     customer = me_cookie.recognised(request)
     if form is None:
         form = BuyForm(initial={"phone": f"0{customer.phone[3:]}"} if customer else None)
-    return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs, "relogin": ReloginForm(),
+    plans = list(Plan.objects.filter(is_active=True))
+    # Preselect the package tagged "Most popular", else the first one.
+    default_plan = next((p.pk for p in plans if p.is_popular), plans[0].pk if plans else None)
+    return {"form": form, "plans": plans, "default_plan": default_plan, "hs": hs,
+            "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
 
 

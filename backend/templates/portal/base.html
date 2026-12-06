@@ -13,18 +13,17 @@
     *{box-sizing:border-box}
     body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:var(--ink)}
     header.brand{background:linear-gradient(90deg,var(--brand),var(--brand-2));height:6px}
-    main{max-width:440px;margin:0 auto;padding:16px 20px 32px}
-    .top{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0 4px}
+    main{max-width:480px;margin:0 auto;padding:8px 14px 20px}
+    .top{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px}
     .top:has(.pill){justify-content:space-between}
-    .logo{display:block;min-width:0}.logo img{display:block;height:52px;width:auto;max-width:100%}
-    .top:has(.pill) .logo img{height:40px}
+    .logo{display:block;min-width:0}.logo img{display:block;height:44px;width:auto;max-width:100%}
+    .top:has(.pill) .logo img{height:36px}
     a.pill{flex:none;white-space:nowrap;padding:8px 14px;border-radius:999px;background:var(--brand);color:#fff;font-size:.85rem;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgba(125,76,245,.3)}
     a.pill:hover{background:var(--brand-dark)}
     @media (max-width:340px){.top:has(.pill) .logo img{height:32px} a.pill{padding:7px 10px;font-size:.8rem}}
-    .tagline{text-align:center;color:var(--muted);font-size:.9rem;margin:0 0 8px}
-    h1{font-size:1.45rem;margin:18px 0 6px;color:var(--ink)} h2{font-size:1.15rem;margin:26px 0 6px}
+    h1{font-size:1.25rem;margin:12px 0 4px;color:var(--ink)} h2{font-size:1.1rem;margin:18px 0 6px}
     a{color:var(--brand-dark)}
-    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
+    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
     label.plan{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;border:1.5px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer}
     label.plan:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
     label.plan strong{color:var(--brand-dark)}
@@ -44,9 +43,12 @@
     .bar{height:8px;background:var(--brand-soft);border-radius:4px;overflow:hidden;margin-top:8px}
     .bar span{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
     details summary{cursor:pointer;font-weight:600;color:var(--brand-dark)}
-    footer{text-align:center;color:var(--muted);font-size:.8rem;padding:8px 0 24px}
+    footer{text-align:center;color:var(--muted);font-size:.8rem;padding:4px 14px 20px;line-height:1.7}
+    footer .care{display:block;color:var(--ink);font-size:.85rem}
+    footer .care a{font-weight:600;text-decoration:none}
     .applink{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 6px 10px 14px;margin-top:12px;border:1.5px solid var(--brand);border-radius:12px;background:var(--brand-soft)}
     .applink img{display:block;height:60px;width:auto}
+    {% block extra_style %}{% endblock %}
   </style>
 </head>
 <body>
@@ -56,10 +58,9 @@
     <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></a>
     {% block top_action %}{% endblock %}
   </div>
-  <p class="tagline">Kredoh WiFi · pay with M-Pesa</p>
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </main>
-<footer>Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a> · <a href="https://play.google.com/store/apps/details?id=com.kredoh.app&amp;hl=en" target="_blank" rel="noopener">Get the Kredoh app</a></footer>
+<footer>{% if support_phone %}<span class="care">Need help? Call customer care <a href="tel:{{ support_tel }}">{{ support_phone }}</a></span>{% endif %}Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a> · <a href="https://play.google.com/store/apps/details?id=com.kredoh.app&amp;hl=en" target="_blank" rel="noopener">Get the Kredoh app</a></footer>
 </body>
 </html>
