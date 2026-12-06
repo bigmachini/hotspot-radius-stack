@@ -330,3 +330,108 @@ class PortalFlowTests(AdsTestCase):
         self.assertEqual(client.post("/free/start/").status_code, 403)
         self.assertFalse(AdView.objects.exists())
         self.assertTrue(c.pk)
+
+
+def fake_mp4(seconds: float, version: int = 0, moov_last: bool = False, timescale: int = 1000) -> bytes:
+    """A minimal MP4: ftyp, mdat and moov > mvhd with the given length."""
+    import struct
+
+    def box(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I4s", 8 + len(data), kind) + data
+
+    duration = int(seconds * timescale)
+    if version == 1:
+        mvhd = bytes([1, 0, 0, 0]) + struct.pack(">QQIQ", 0, 0, timescale, duration) + bytes(80)
+    else:
+        mvhd = bytes([0, 0, 0, 0]) + struct.pack(">IIII", 0, 0, timescale, duration) + bytes(80)
+    moov = box(b"moov", box(b"mvhd", mvhd))
+    ftyp = box(b"ftyp", b"isom\x00\x00\x02\x00isomiso2avc1mp41")
+    payload = bytes(5000)
+    mdat = struct.pack(">I4sQ", 1, b"mdat", 16 + len(payload)) + payload  # 64-bit size
+    return ftyp + (mdat + moov if moov_last else moov + mdat)
+
+
+class VideoLengthTests(AdsTestCase):
+    def test_reads_duration_from_mp4_header(self):
+        import io
+
+        from .video import VideoError, mp4_duration
+        self.assertAlmostEqual(mp4_duration(io.BytesIO(fake_mp4(25))), 25)
+        self.assertAlmostEqual(mp4_duration(io.BytesIO(fake_mp4(372.5, version=1, moov_last=True))), 372.5)
+        self.assertAlmostEqual(mp4_duration(io.BytesIO(fake_mp4(30, timescale=90000))), 30)
+        for junk in (b"", b"not a video at all", fake_mp4(10)[:40]):
+            with self.assertRaises(VideoError):
+                mp4_duration(io.BytesIO(junk))
+
+    def upload_campaign(self, data: bytes, name="ad.mp4"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return Campaign(sponsor=self.sponsor, title="Upload", poll_question="Q?", budget_kes=10,
+                        price_per_view_kes=1, video=SimpleUploadedFile(name, data, "video/mp4"))
+
+    @override_settings(AD_MAX_VIDEO_SECONDS=30)
+    def test_short_video_accepted_and_measured(self):
+        for seconds in (12, 30, 30.9):  # up to 1 s over is encoder rounding
+            c = self.upload_campaign(fake_mp4(seconds))
+            c.full_clean()
+            self.assertAlmostEqual(c.video_seconds, seconds, places=1)
+            self.assertEqual(c.video_bytes, len(fake_mp4(seconds)))
+
+    @override_settings(AD_MAX_VIDEO_SECONDS=30)
+    def test_long_video_rejected(self):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError) as ctx:
+            self.upload_campaign(fake_mp4(372, moov_last=True)).full_clean()
+        self.assertEqual(ctx.exception.message_dict["video"],
+                         ["This video is 6 min 12 s. Ads must be 30 s or shorter; trim it first."])
+        with self.assertRaises(ValidationError):
+            self.upload_campaign(fake_mp4(32)).full_clean()
+
+    def test_unreadable_or_wrong_type_rejected(self):
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError) as ctx:
+            self.upload_campaign(b"this is not an mp4").full_clean()
+        self.assertIn("couldn't read this video's length", ctx.exception.message_dict["video"][0])
+        with self.assertRaises(ValidationError) as ctx:
+            self.upload_campaign(fake_mp4(10), name="ad.webm").full_clean()
+        self.assertIn("video", ctx.exception.message_dict)
+
+    @override_settings(AD_MAX_VIDEO_SECONDS=30, AD_VIDEO_WARN_MB=0.001)
+    def test_admin_upload_rejects_long_and_warns_on_size(self):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.force_login(User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only"))
+        now = timezone.localtime()
+        with tempfile.TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
+            def post(data):
+                return self.client.post(reverse("admin:ads_campaign_add"), {
+                    "sponsor": self.sponsor.pk, "title": "Admin upload", "poll_question": "Q?",
+                    "video": SimpleUploadedFile("ad.mp4", data, "video/mp4"),
+                    "budget_kes": "10", "price_per_view_kes": "1", "free_minutes": "20",
+                    "starts_at_0": now.strftime("%Y-%m-%d"), "starts_at_1": now.strftime("%H:%M:%S"),
+                    "is_active": "on",
+                    "options-TOTAL_FORMS": "1", "options-INITIAL_FORMS": "0",
+                    "options-MIN_NUM_FORMS": "0", "options-MAX_NUM_FORMS": "1000",
+                    "options-0-text": "Yes", "options-0-order": "1",
+                }, follow=True)
+            resp = post(fake_mp4(372))
+            self.assertContains(resp, "This video is 6 min 12 s")
+            self.assertFalse(Campaign.objects.filter(title="Admin upload").exists())
+            resp = post(fake_mp4(20))
+            c = Campaign.objects.get(title="Admin upload")
+            self.assertEqual(c.video_seconds, 20)
+            self.assertTrue(any("loads much faster" in str(m) for m in resp.context["messages"]))
+            self.assertContains(self.client.get(reverse("admin:ads_campaign_changelist")), "20 s")
+
+
+@override_settings(AD_MIN_WATCH_SECONDS=30)
+class WatchPageTests(AdsTestCase):
+    def test_watch_page_has_error_message_and_tap_to_play(self):
+        self.campaign()
+        self.client.get("/", {"mac": MAC, "router": "shop1"})
+        self.client.get("/free/")
+        self.client.post("/free/start/")
+        html = self.client.get("/free/watch/").content.decode()
+        self.assertIn("The ad couldn't load.", html)
+        self.assertIn("Tap to play", html)
+        self.assertIn("Pay with M-Pesa instead", html)

@@ -1,6 +1,7 @@
 import csv
 
-from django.contrib import admin
+from django.conf import settings
+from django.contrib import admin, messages
 from django.contrib.humanize.templatetags.humanize import intcomma
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -29,16 +30,18 @@ class PollOptionInline(TabularInline):
 
 @admin.register(Campaign)
 class CampaignAdmin(ModelAdmin):
-    list_display = ("title", "sponsor", "starts_at", "ends_at", "price_per_view_kes", "budget_kes",
+    list_display = ("title", "sponsor", "video_length", "video_size", "starts_at", "ends_at",
+                    "price_per_view_kes", "budget_kes",
                     "spent_list", "remaining_list", "is_active")
     list_filter = ("is_active", "sponsor", "exclusive")
     search_fields = ("title", "sponsor__name")
     filter_horizontal = ("routers",)
     inlines = [PollOptionInline]
-    readonly_fields = ("completed_views", "unique_devices", "completion_rate", "flagged_views",
+    readonly_fields = ("video_length", "video_size", "completed_views", "unique_devices", "completion_rate", "flagged_views",
                        "spent", "remaining", "report_link")
     fieldsets = (
-        (None, {"fields": ("sponsor", "title", "sponsored_label", "video", "video_url", "poll_question")}),
+        (None, {"fields": ("sponsor", "title", "sponsored_label", "video", "video_length", "video_size",
+                           "video_url", "poll_question")}),
         ("Budget and schedule", {"fields": ("budget_kes", "price_per_view_kes", "free_minutes",
                                             "starts_at", "ends_at", "is_active")}),
         ("Targeting", {"fields": ("routers", "exclusive")}),
@@ -48,6 +51,26 @@ class CampaignAdmin(ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("sponsor").with_stats()
+
+    @admin.display(description="Video length", ordering="video_seconds")
+    def video_length(self, obj):
+        if obj.video_seconds is None and obj.video_url:
+            return "Not checked (URL)"
+        return obj.video_length_text
+
+    @admin.display(description="Video size", ordering="video_bytes")
+    def video_size(self, obj):
+        return obj.video_size_text
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "video" in form.changed_data and obj.video_bytes \
+                and obj.video_bytes > settings.AD_VIDEO_WARN_MB * 1024 * 1024:
+            messages.warning(request, f"The video is {obj.video_size_text}. Every viewer downloads it over the "
+                                      f"hotspot; under {settings.AD_VIDEO_WARN_MB:g} MB loads much faster.")
+        if "video_url" in form.changed_data and obj.video_url:
+            messages.info(request, "Video URLs aren't length-checked. Make sure the ad is "
+                                   f"{settings.AD_MAX_VIDEO_SECONDS} s or shorter.")
 
     @admin.display(description="Spent (KES)", ordering="spent")
     def spent_list(self, obj):

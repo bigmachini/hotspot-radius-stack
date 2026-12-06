@@ -8,12 +8,21 @@ Privacy rules this app keeps:
 """
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+
+from .video import VideoError, mp4_duration
+
+
+def duration_text(seconds: float) -> str:
+    """41.2 -> "41 s", 372 -> "6 min 12 s"."""
+    s = int(round(seconds))
+    return f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
 
 
 class Sponsor(models.Model):
@@ -58,9 +67,13 @@ class Campaign(models.Model):
     sponsor = models.ForeignKey(Sponsor, on_delete=models.PROTECT, related_name="campaigns")
     title = models.CharField(max_length=120)
     video = models.FileField(upload_to="ads/", blank=True,
-                             help_text="MP4 (H.264) about 30 s, kept small (under ~5 MB) for slow links.")
-    video_url = models.URLField(blank=True, help_text="Instead of an upload. The host must be in the "
-                                                      "router's walled garden.")
+                             validators=[FileExtensionValidator(["mp4", "m4v", "mov"])],
+                             help_text="MP4 (H.264), at most AD_MAX_VIDEO_SECONDS long (30 s by default), "
+                                       "ideally under 5 MB for slow links.")
+    video_seconds = models.FloatField("video length (s)", null=True, blank=True, editable=False)
+    video_bytes = models.PositiveBigIntegerField("video size (bytes)", null=True, blank=True, editable=False)
+    video_url = models.URLField(blank=True, help_text="Instead of an upload. Its length is NOT checked, and "
+                                                      "the host must be in the router's walled garden.")
     sponsored_label = models.CharField(
         "'Sponsored by' label", max_length=120, blank=True,
         help_text="Shown above the ad. Empty: \"Sponsored by <sponsor name>\".")
@@ -92,6 +105,34 @@ class Campaign(models.Model):
             raise ValidationError("Upload a video or give a video URL.")
         if self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "Must be after the start."})
+        self._check_new_video()
+
+    def _check_new_video(self):
+        """Read the length of a newly uploaded video and refuse it if it's too long."""
+        if not self.video:
+            self.video_seconds = self.video_bytes = None
+            return
+        if getattr(self.video, "_committed", True):
+            return  # already stored and checked
+        try:
+            seconds = mp4_duration(self.video.file)
+        except VideoError:
+            raise ValidationError({"video": "We couldn't read this video's length. Upload an MP4 (H.264) "
+                                             "file, e.g. exported with HandBrake or ffmpeg."})
+        limit = settings.AD_MAX_VIDEO_SECONDS
+        if seconds > limit + 1:  # 1 s grace for encoder rounding
+            raise ValidationError({"video": f"This video is {duration_text(seconds)}. Ads must be "
+                                             f"{duration_text(limit)} or shorter; trim it first."})
+        self.video_seconds = round(seconds, 1)
+        self.video_bytes = self.video.size
+
+    @property
+    def video_length_text(self) -> str:
+        return duration_text(self.video_seconds) if self.video_seconds is not None else "-"
+
+    @property
+    def video_size_text(self) -> str:
+        return f"{self.video_bytes / 1024 / 1024:.1f} MB" if self.video_bytes else "-"
 
     @property
     def label(self) -> str:

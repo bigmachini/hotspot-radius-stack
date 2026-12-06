@@ -1,11 +1,19 @@
 {% extends "portal/base.html" %}
 {% block title %}Free WiFi · Kredoh WiFi{% endblock %}
 {% block content %}
+<style>[hidden]{display:none!important}</style>
 <p class="muted sponsor-label" style="margin:14px 0 6px">{{ campaign.label }}</p>
-<div class="card" style="padding:0;overflow:hidden">
+<div class="card" style="padding:0;overflow:hidden;position:relative">
   {# No controls: the ad can't be skipped or seeked. Starts muted so phones allow autoplay. #}
+  <button type="button" id="tap-play" hidden
+          style="position:absolute;inset:0;margin:0;width:100%;border-radius:0;background:rgba(24,12,53,.55);font-size:1.2rem;z-index:2">&#9654; Tap to play</button>
   <video id="ad" src="{{ campaign.video_src }}" autoplay muted playsinline preload="auto"
          disablepictureinpicture controlslist="nodownload noplaybackrate" style="display:block;width:100%;background:#000"></video>
+</div>
+<div class="card err" id="ad-error" hidden>
+  <p><strong>The ad couldn't load.</strong></p>
+  <p class="muted">Check that you're connected to the WiFi and try again, or buy a package with M-Pesa.</p>
+  <a class="button" href="{% url 'ads-watch' %}">Try again</a>
 </div>
 <button type="button" class="secondary" id="sound">Tap for sound</button>
 <p class="muted" id="countdown" data-wait="{{ wait_seconds }}"></p>
@@ -29,12 +37,31 @@
   v.addEventListener("timeupdate", () => { if (!v.seeking && v.currentTime > watched) watched = v.currentTime; });
   v.addEventListener("seeking", () => { if (v.currentTime > watched + 0.5) v.currentTime = watched; });
   v.addEventListener("pause", () => { if (!v.ended && poll.hidden) v.play().catch(() => {}); });
-  v.play().catch(() => { cd.textContent = "Tap the video to start it."; });
-  v.addEventListener("click", () => v.play().catch(() => {}));
+  // Autoplay blocked (some phones, the Mac/iPhone login window): show a big Tap to play.
+  // The server's own timer decides when the poll counts, so this only affects what's shown.
+  const tapPlay = document.getElementById("tap-play");
+  const start = () => v.play().then(() => { tapPlay.hidden = true; }).catch(() => { tapPlay.hidden = false; });
+  tapPlay.onclick = start;
+  v.addEventListener("click", start);
+  v.addEventListener("playing", () => { tapPlay.hidden = true; });
+  start();
+  // The video file can't be fetched or decoded: say so instead of a black box.
+  let adFailed = false;
+  const failed = () => {
+    adFailed = true;  // no poll for an ad nobody saw (the sponsor would pay for it)
+    poll.hidden = true;
+    cd.textContent = "";
+    document.getElementById("ad-error").hidden = false;
+    tapPlay.hidden = true;
+    document.getElementById("sound").hidden = true;
+  };
+  v.addEventListener("error", failed);
+  if (v.error) failed();
   document.getElementById("sound").onclick = (ev) => { v.muted = false; v.play().catch(() => {}); ev.target.remove(); };
 
   let left = parseInt(cd.dataset.wait, 10) || 0;
   const tick = () => {
+    if (adFailed) return;
     if (left <= 0) {
       poll.hidden = false; cd.textContent = "Thanks for watching. Answer below to connect.";
       return;

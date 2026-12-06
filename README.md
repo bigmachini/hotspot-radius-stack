@@ -147,6 +147,8 @@ Customers without M-Pesa can watch a short sponsor video, answer one poll questi
 | `AD_DEVICE_HASH_KEY` | `DJANGO_SECRET_KEY` | Secret for the MAC hash. Set your own (`openssl rand -hex 32`); changing it resets caps and seen-ads history |
 | `FREE_SESSIONS_PER_DEVICE_PER_DAY` | 2 | Completed ads per device per day (local time) |
 | `AD_REPEAT_COOLDOWN_DAYS` | 7 | Days before the same campaign is shown to a device again; 0 = never |
+| `AD_MAX_VIDEO_SECONDS` | 30 | Uploaded videos longer than this (plus 1 s for encoder rounding) are refused in the admin |
+| `AD_VIDEO_WARN_MB` | 5 | Uploads above this size are accepted with a warning |
 | `AD_MIN_WATCH_SECONDS` | 30 | Minimum time between start and poll answer, checked on the server |
 | `AD_VIEW_RETENTION_DAYS` | 60 | Ad view rows are deleted after this; poll totals are kept |
 | `AD_SITE_HOURLY_THRESHOLD` | 60 | Completed views per site per hour; views above it are flagged and not billed |
@@ -156,6 +158,10 @@ Customers without M-Pesa can watch a short sponsor video, answer one poll questi
 | `SERVE_MEDIA` | `DJANGO_DEBUG` | Let Django serve `/media/` (development only) |
 
 **Video files.** Uploads are stored in `media/ads/` in the stack folder (bind-mounted into the backend at `/app/media`). Before the first upload create the folder for the container's user: `sudo install -d -o 1000 -g 1000 media` in the stack folder. nginx serves `/media/` itself (it handles the Range requests phones need for video): set the `alias` path in `nginx/hotspot.conf` to your stack folder, copy the file to `/etc/nginx/sites-available/` again and `sudo nginx -t && sudo systemctl reload nginx`. Uploads up to 50 MB pass nginx, but keep ads short and small (about 30 s, H.264 MP4, a few MB) because customers load them over the hotspot. The portal domain is already in the walled garden; a campaign that uses a **video URL** on another host needs that host added too (`/ip hotspot walled-garden add dst-host=<host>`). For local development set `DJANGO_DEBUG=true` or `SERVE_MEDIA=true`.
+
+**Video length check.** When a video is uploaded, Django reads its length from the MP4 header (pure Python, no ffmpeg) and refuses it if it is longer than `AD_MAX_VIDEO_SECONDS`, e.g. "This video is 6 min 12 s. Ads must be 30 s or shorter; trim it first." Only `.mp4`, `.m4v` and `.mov` are accepted, and a file whose length can't be read is refused. The length and size are shown on the campaign page and list. A **video URL is not checked**: make sure it is short yourself. To trim a video to 30 s: `ffmpeg -ss 0 -t 30 -i in.mp4 -vf scale=-2:480 -c:v libx264 -crf 28 -preset slow -c:a aac -b:a 96k -movflags +faststart ad.mp4`. Videos uploaded before this check have no length recorded; upload them again to have them checked.
+
+On the watch page, if the video can't load the customer sees "The ad couldn't load" with *Try again* and the M-Pesa option (no poll is shown for an ad that didn't play). If the browser blocks autoplay (some phones, the Mac and iPhone login window) a *Tap to play* button covers the video. The server's start time is still what decides when the poll counts.
 
 **Create a campaign** (Admin → Sponsored WiFi):
 1. **Sponsors** → add the sponsor (name, contact, kind: political, brand, NGO or county).
