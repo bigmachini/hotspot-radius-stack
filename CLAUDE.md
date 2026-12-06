@@ -61,6 +61,10 @@ Django and FreeRADIUS share one PostgreSQL database with no sync layer. Django w
 - **Ending** goes through `customers.services.end_subscription` (expiry, data cap, admin cancel). It removes the RADIUS login and disconnects live sessions only if the customer has no other active subscription.
 - Expiry is also enforced by FreeRADIUS through the `Expiration` check attribute, so it works when the worker is down. Its value is written in Django's local time (`TZ`), which must match the FreeRADIUS container's.
 
+### Sponsored free WiFi (`apps/ads`)
+
+`/free/` lets a device watch a sponsor video, answer a poll and get a one-off RADIUS login (`radius.services.provision_free_user`, tracked in `FreeAccess`, removed by `ads.tasks.end_expired_free_access`). Devices are known only by an HMAC of the MAC (`ads.services.device_hash`); poll answers are only ever aggregated in `PollTally` and must never be linked to `AdView`, a device or a login. Completion checks live in `ads.services.finish_view`, which uses a Postgres advisory lock. Uploaded videos go to `MEDIA_ROOT` (`./media` on the host, served by host nginx).
+
 ### Talking to routers
 
 `apps/radius/coa.py` sends Disconnect / CoA (UDP 3799) with pyrad to the `nasipaddress` of each open `radacct` row, which is the router's WireGuard IP. pyrad only knows the attributes listed in `apps/radius/dictionary`; add any new one there first.

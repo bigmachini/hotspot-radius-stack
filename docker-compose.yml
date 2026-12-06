@@ -103,6 +103,10 @@ services:
       redis:
         condition: service_started
     env_file: .env
+    volumes:
+      # Uploaded ad videos (sponsored free WiFi). Host folder, so the host's nginx can serve
+      # /media/ directly. Create it owned by the container's app user (uid 1000), see README.
+      - ./media:/app/media
     environment: &backend_env
       RUN_MIGRATIONS: "1"
       # Set here, not in .env, so a stray DB_HOST in .env can't point Django at localhost.

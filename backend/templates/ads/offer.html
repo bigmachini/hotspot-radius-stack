@@ -1,0 +1,26 @@
+{% extends "portal/base.html" %}
+{% block title %}Free WiFi · Kredoh WiFi{% endblock %}
+{% block content %}
+<h1>Free WiFi</h1>
+<div class="card ok">
+  <p class="muted sponsor-label">{{ campaign.label }}</p>
+  <p><strong>Watch a {{ min_seconds }}-second ad from {{ campaign.sponsor.name }}, answer one quick question, and get {{ campaign.free_minutes }} minutes of free WiFi.</strong></p>
+  <ul class="muted">
+    <li>Your answer is anonymous. {{ campaign.sponsor.name }} only sees the total number of answers for each choice, never who answered.</li>
+    <li>We don't share your phone number or device with the sponsor.</li>
+  </ul>
+  <form method="post" action="{% url 'ads-start' %}" id="start-form">
+    {% csrf_token %}
+    <button type="submit" id="start-btn">Watch the ad</button>
+  </form>
+  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
+</div>
+<script>
+  const f = document.getElementById("start-form");
+  f.addEventListener("submit", (ev) => {
+    if (f.dataset.sent) { ev.preventDefault(); return; }
+    f.dataset.sent = "1";
+    document.getElementById("start-btn").disabled = true;
+  });
+</script>
+{% endblock %}

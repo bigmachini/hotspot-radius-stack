@@ -62,7 +62,10 @@ def _portal_context(request, hs, form=None):
 
 def index(request):
     hs = _remember_router_params(request)
-    return render(request, "portal/index.html", _portal_context(request, hs))
+    from apps.ads.views import free_offer_available  # apps.ads imports this module
+    context = _portal_context(request, hs)
+    context.update(free_offer=free_offer_available(hs), ad_seconds=settings.AD_MIN_WATCH_SECONDS)
+    return render(request, "portal/index.html", context)
 
 
 def buy(request):

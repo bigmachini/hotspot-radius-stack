@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.portal",
     "apps.reports",
+    "apps.ads",
 ]
 
 MIDDLEWARE = [
@@ -107,6 +108,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]   # portal logo
+# Uploaded ad videos. nginx serves /media/ from the host folder mounted here (README);
+# SERVE_MEDIA=true makes Django serve it instead (development, or before nginx is set up).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "media")))
+SERVE_MEDIA = env_bool("SERVE_MEDIA", DEBUG)
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
@@ -145,6 +151,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.radius.tasks.close_stale_sessions",
         "schedule": crontab(minute="*/15"),
     },
+    "end-expired-free-access": {
+        "task": "apps.ads.tasks.end_expired_free_access",
+        "schedule": 60.0,
+    },
+    "purge-old-ad-views": {
+        "task": "apps.ads.tasks.purge_old_ad_views",
+        "schedule": crontab(hour=3, minute=30),
+    },
 }
 
 # --- RADIUS ---
@@ -171,6 +185,23 @@ MPESA = {
 HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://login.kredoh.com/login")
 # Where customers land after logging in ("Start browsing" on the router page).
 AFTER_LOGIN_URL = env("AFTER_LOGIN_URL", "https://www.google.com/")
+
+# --- Sponsored free WiFi (apps.ads) ---
+# Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so
+# rotating the Django key doesn't reset every device's daily cap and seen-ads history.
+AD_DEVICE_HASH_KEY = env("AD_DEVICE_HASH_KEY", "") or SECRET_KEY
+FREE_SESSIONS_PER_DEVICE_PER_DAY = int(env("FREE_SESSIONS_PER_DEVICE_PER_DAY", "2"))
+AD_REPEAT_COOLDOWN_DAYS = int(env("AD_REPEAT_COOLDOWN_DAYS", "7"))   # 0 = never show a campaign twice
+AD_MIN_WATCH_SECONDS = int(env("AD_MIN_WATCH_SECONDS", "30"))
+AD_VIEW_RETENTION_DAYS = int(env("AD_VIEW_RETENTION_DAYS", "60"))
+# Completed views per site per hour above which new views are flagged and not billed.
+AD_SITE_HOURLY_THRESHOLD = int(env("AD_SITE_HOURLY_THRESHOLD", "60"))
+# Poll report cells with fewer answers than this are hidden.
+MIN_REPORT_GROUP = int(env("MIN_REPORT_GROUP", "5"))
+# Free logins only work from the MAC that watched the ad (RADIUS Calling-Station-Id check).
+AD_BIND_LOGIN_TO_MAC = env_bool("AD_BIND_LOGIN_TO_MAC", True)
+# Optional speed limit for free sessions, e.g. 1M/2M. Empty: none.
+AD_FREE_RATE_LIMIT = env("AD_FREE_RATE_LIMIT", "")
 
 # --- SMS (optional, e.g. Africa's Talking) ---
 SMS = {
@@ -231,6 +262,12 @@ UNFOLD = {
             ]},
             {"title": "Reports", "separator": True, "items": [
                 _nav("Sales report", "bar_chart", "admin:reports_salesreport_changelist"),
+            ]},
+            {"title": "Sponsored WiFi", "separator": True, "items": [
+                _nav("Campaigns", "campaign", "admin:ads_campaign_changelist"),
+                _nav("Sponsors", "handshake", "admin:ads_sponsor_changelist"),
+                _nav("Ad views", "smart_display", "admin:ads_adview_changelist"),
+                _nav("Free logins", "wifi_tethering", "admin:ads_freeaccess_changelist"),
             ]},
             {"title": "Staff", "separator": True, "collapsible": True, "items": [
                 _nav("Users", "person", "admin:auth_user_changelist"),

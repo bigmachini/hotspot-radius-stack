@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+{% block breadcrumbs %}{% endblock %}
+{% block content %}
+<div id="content-main" class="flex flex-col gap-6">
+  {% url 'admin:ads_campaign_report' campaign.pk as report_url %}
+  {% component "unfold/components/card.html" with title=campaign.poll_question %}
+    {% component "unfold/components/text.html" %}
+      <span class="text-subtle">{{ campaign.label }} · counts below {{ report.minimum }} are hidden as "&lt;{{ report.minimum }}" so no small group can be singled out.
+      Answers are only stored as totals per site and day.</span>
+    {% endcomponent %}
+  {% endcomponent %}
+  <div class="flex flex-wrap gap-2">
+    <a href="{{ report_url }}?format=csv" class="border border-base-200 px-3 py-1.5 rounded-default bg-primary-600 text-white border-primary-600">Download CSV</a>
+    <a href="{% url 'admin:ads_campaign_change' campaign.pk %}" class="border border-base-200 px-3 py-1.5 rounded-default dark:border-base-800">Back to campaign</a>
+  </div>
+  {% component "unfold/components/card.html" with title="Answers by site and day" %}
+    {% component "unfold/components/table.html" with table=table card_included=1 striped=1 %}{% endcomponent %}
+  {% endcomponent %}
+</div>
+{% endblock %}

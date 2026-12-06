@@ -61,6 +61,35 @@ def provision_user(username: str, password: str, group: str, expires_at: datetim
 
 
 @transaction.atomic
+def provision_free_user(username: str, password: str, expires_at: datetime, session_seconds: int,
+                        mac: str | None = None, rate_limit: str = "") -> None:
+    """A one-off login for sponsored free WiFi (apps.ads): no plan group, limits set per user.
+
+    Session-Timeout ends the session; Expiration stops it being reused. With `mac`
+    ("AA:BB:CC:DD:EE:FF", as MikroTik sends Calling-Station-Id) the login only works
+    from that device.
+    """
+    RadCheck.objects.filter(username=username).delete()
+    RadReply.objects.filter(username=username).delete()
+    RadUserGroup.objects.filter(username=username).delete()
+    checks = [
+        RadCheck(username=username, attribute="Cleartext-Password", op=":=", value=password),
+        RadCheck(username=username, attribute="Expiration", op=":=", value=expiration_value(expires_at)),
+    ]
+    if mac:
+        checks.append(RadCheck(username=username, attribute="Calling-Station-Id", op="==", value=mac))
+    RadCheck.objects.bulk_create(checks)
+    replies = [
+        RadReply(username=username, attribute="Session-Timeout", op=":=", value=str(session_seconds)),
+        RadReply(username=username, attribute="Acct-Interim-Interval", op=":=",
+                 value=str(settings.RADIUS_INTERIM_INTERVAL)),
+    ]
+    if rate_limit:
+        replies.append(RadReply(username=username, attribute="Mikrotik-Rate-Limit", op=":=", value=rate_limit))
+    RadReply.objects.bulk_create(replies)
+
+
+@transaction.atomic
 def deprovision_user(username: str) -> None:
     """Remove the login so the user cannot sign in again."""
     RadCheck.objects.filter(username=username).delete()

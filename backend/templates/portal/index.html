@@ -30,6 +30,13 @@
   <p class="muted">Please try again later or ask the shop attendant.</p>
 </div>
 {% endif %}
+{% if free_offer %}
+<div class="card" id="free-offer">
+  <p><strong>No M-Pesa right now?</strong> <span class="muted">{{ free_offer.label }}</span></p>
+  <a class="button secondary-link" href="{% url 'ads-offer' %}" id="free-btn">Watch a {{ ad_seconds }}s ad for free WiFi</a>
+  <p class="muted">Get {{ free_offer.free_minutes }} minutes free after a short ad and one question.</p>
+</div>
+{% endif %}
 
 {% if not me.active %}<details class="card" id="relogin">
   <summary>Already paid?</summary>

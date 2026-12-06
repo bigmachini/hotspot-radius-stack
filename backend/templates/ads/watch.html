@@ -1,0 +1,53 @@
+{% extends "portal/base.html" %}
+{% block title %}Free WiFi · Kredoh WiFi{% endblock %}
+{% block content %}
+<p class="muted sponsor-label" style="margin:14px 0 6px">{{ campaign.label }}</p>
+<div class="card" style="padding:0;overflow:hidden">
+  {# No controls: the ad can't be skipped or seeked. Starts muted so phones allow autoplay. #}
+  <video id="ad" src="{{ campaign.video_src }}" autoplay muted playsinline preload="auto"
+         disablepictureinpicture controlslist="nodownload noplaybackrate" style="display:block;width:100%;background:#000"></video>
+</div>
+<button type="button" class="secondary" id="sound">Tap for sound</button>
+<p class="muted" id="countdown" data-wait="{{ wait_seconds }}"></p>
+
+<form method="post" action="{% url 'ads-finish' %}" class="card" id="poll" {% if wait_seconds %}hidden{% endif %}>
+  {% csrf_token %}
+  <p><strong>{{ campaign.poll_question }}</strong></p>
+  {% for choice in form.option %}
+  <label class="plan"><span>{{ choice.tag }} {{ choice.choice_label }}</span></label>
+  {% endfor %}
+  {% if form.option.errors %}<p class="err">{{ form.option.errors|striptags }}</p>{% endif %}
+  <button type="submit" id="poll-btn">Get {{ campaign.free_minutes }} minutes free</button>
+  <p class="muted">Only totals per answer are shared with {{ campaign.sponsor.name }}.</p>
+</form>
+<a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
+<script>
+  const v = document.getElementById("ad"), poll = document.getElementById("poll"),
+        cd = document.getElementById("countdown");
+  // Keep playback from jumping ahead (the server checks the time anyway).
+  let watched = 0;
+  v.addEventListener("timeupdate", () => { if (!v.seeking && v.currentTime > watched) watched = v.currentTime; });
+  v.addEventListener("seeking", () => { if (v.currentTime > watched + 0.5) v.currentTime = watched; });
+  v.addEventListener("pause", () => { if (!v.ended && poll.hidden) v.play().catch(() => {}); });
+  v.play().catch(() => { cd.textContent = "Tap the video to start it."; });
+  v.addEventListener("click", () => v.play().catch(() => {}));
+  document.getElementById("sound").onclick = (ev) => { v.muted = false; v.play().catch(() => {}); ev.target.remove(); };
+
+  let left = parseInt(cd.dataset.wait, 10) || 0;
+  const tick = () => {
+    if (left <= 0) {
+      poll.hidden = false; cd.textContent = "Thanks for watching. Answer below to connect.";
+      return;
+    }
+    cd.textContent = `Your question appears in ${left}s…`;
+    left -= 1;
+    setTimeout(tick, 1000);
+  };
+  tick();
+  poll.addEventListener("submit", (ev) => {
+    if (poll.dataset.sent) { ev.preventDefault(); return; }
+    poll.dataset.sent = "1";
+    const b = document.getElementById("poll-btn"); b.disabled = true; b.textContent = "Connecting…";
+  });
+</script>
+{% endblock %}

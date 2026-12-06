@@ -1,0 +1,13 @@
+{% extends "portal/base.html" %}
+{% block title %}Free WiFi · Kredoh WiFi{% endblock %}
+{% block content %}
+<h1>You're in</h1>
+<div class="card ok">
+  <p><strong>{{ minutes }} minutes of free WiFi are ready.</strong></p>
+  <p class="muted">Open any page on this WiFi and log in with:</p>
+  <div class="cred"><span class="muted">Username</span><strong class="big">{{ access.username }}</strong></div>
+  <div class="cred"><span class="muted">Password</span><strong class="big pin">{{ access.password }}</strong></div>
+  <p class="muted">It works only on this device.</p>
+</div>
+<a class="button secondary-link" href="{% url 'portal-index' %}#buy">Buy more time with M-Pesa</a>
+{% endblock %}
