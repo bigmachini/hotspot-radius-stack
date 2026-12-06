@@ -56,20 +56,20 @@ def _portal_context(request, hs, form=None):
     customer = me_cookie.recognised(request)
     if form is None:
         form = BuyForm(initial={"phone": f"0{customer.phone[3:]}"} if customer else None)
-    plans = list(Plan.objects.filter(is_active=True))
-    # Preselect the package tagged "Most popular", else the first one.
-    default_plan = next((p.pk for p in plans if p.is_popular), plans[0].pk if plans else None)
-    return {"form": form, "plans": plans, "default_plan": default_plan, "hs": hs,
+    return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs,
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
 
 
-def index(request):
-    hs = _remember_router_params(request)
+def _render_index(request, hs, form=None):
     from apps.ads.views import free_offer_available  # apps.ads imports this module
-    context = _portal_context(request, hs)
+    context = _portal_context(request, hs, form)
     context.update(free_offer=free_offer_available(hs), ad_seconds=settings.AD_MIN_WATCH_SECONDS)
     return render(request, "portal/index.html", context)
+
+
+def index(request):
+    return _render_index(request, _remember_router_params(request))
 
 
 def buy(request):
@@ -78,7 +78,7 @@ def buy(request):
     hs = request.session.get(SESSION_KEY, {})
     form = BuyForm(request.POST)
     if not form.is_valid():
-        return render(request, "portal/index.html", _portal_context(request, hs, form))
+        return _render_index(request, hs, form)  # e.g. Buy now without a number: ask for it
     phone = form.cleaned_data["phone"]
     # One M-Pesa prompt per phone at a time: double taps, refreshes and a second device
     # must not send several STK pushes. A recent pending payment from this browser is

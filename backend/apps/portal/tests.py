@@ -359,3 +359,30 @@ class OldPinAndLockoutTests(TestCase):
         self.assertEqual(resp["Location"], "/")
         msgs = [str(m) for m in self.client.get("/").context["messages"]]
         self.assertTrue(any("Too many wrong PINs" in m for m in msgs), msgs)
+
+
+class PlanCardTests(TestCase):
+    def setUp(self):
+        self.plan = Plan.objects.create(name="24 Hours", slug="t24", price_kes=50, duration_minutes=1440,
+                                        rate_limit="3M/8M", devices=2, is_popular=True)
+
+    def test_card_shows_buy_now_speed_devices_and_tag(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn(f'name="plan" value="{self.plan.pk}"', html)
+        self.assertIn("Buy now", html)
+        self.assertIn("Up to 8 Mbps", html)
+        self.assertIn("2 devices", html)
+        self.assertIn("Most popular", html)
+
+    def test_buy_now_without_number_reopens_sheet_for_that_plan(self):
+        # Without JavaScript, Buy now posts only the plan: ask for the number, don't charge.
+        with mock.patch("apps.payments.daraja.stk_push") as push:
+            html = self.client.post("/buy/", {"plan": self.plan.pk}).content.decode()
+        push.assert_not_called()
+        self.assertIn('id="pay-sheet" aria-labelledby="sheet-title" open data-reopen', html)
+        self.assertIn('<span id="sheet-name">24 Hours</span>', html)
+
+    def test_speed_label(self):
+        self.assertEqual(Plan(rate_limit="2M/5M").speed_label, "5 Mbps")
+        self.assertEqual(Plan(rate_limit="256k/512k").speed_label, "512 kbps")
+        self.assertEqual(Plan(rate_limit="").speed_label, "")
