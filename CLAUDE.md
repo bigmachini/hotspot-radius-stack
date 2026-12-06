@@ -32,14 +32,15 @@ docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manag
 
 The `backend` container runs `migrate` and `collectstatic` on start; `worker` shares the image and does neither.
 
-There are no tests or linter configured yet. Tests would use Django's runner:
+Tests use Django's runner against the Postgres container (there is no linter configured):
 
 ```bash
-docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py test apps.payments
-# single test: ... manage.py test apps.payments.tests.SomeTestCase.test_name
+docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py test
+docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py test apps.portal
+docker compose run --rm --entrypoint python -v "$PWD/backend:/app" backend manage.py test apps.portal.tests.SomeTestCase.test_name
 ```
 
-The test database will not contain the RADIUS tables (see below), so tests that touch them must create those tables first.
+`TEST_RUNNER` is `config.test_runner.UnmanagedTablesRunner`, which creates the RADIUS tables in the test database from the unmanaged models (so without the SQL file's indexes). The default cache is Redis; tests that rely on cache state such as PIN lockouts override `CACHES` with locmem. Some older tests still mock `sync_plan_group` / `activate_from_payment` from before the runner existed.
 
 ## Architecture
 
