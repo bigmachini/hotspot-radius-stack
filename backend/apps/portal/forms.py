@@ -19,7 +19,10 @@ class BuyForm(forms.Form):
 
 class ReloginForm(forms.Form):
     phone = forms.CharField(max_length=16, label="Phone number")
-    pin = forms.CharField(max_length=6, label="PIN from your SMS")
+    # 4 digits for new purchases; 6 still accepted for PINs issued before the change
+    pin = forms.RegexField(r"^(\d{4}|\d{6})$", max_length=6, label="PIN from your SMS",
+                           error_messages={"invalid": "Enter the 4-digit PIN from your SMS"},
+                           widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}))
 
     def clean_phone(self):
         msisdn = normalize_msisdn(self.cleaned_data["phone"])

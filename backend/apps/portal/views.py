@@ -137,7 +137,7 @@ def relogin(request):
     request.session[SESSION_KEY] = hs
     form = ReloginForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Enter your phone number and the 6-digit PIN from your payment.")
+        messages.error(request, "Enter your phone number and the 4-digit PIN from your payment.")
         return redirect("portal-index")
     sub, why = me_cookie.check_pin(form.cleaned_data["phone"], form.cleaned_data["pin"])
     if not sub:
@@ -183,7 +183,7 @@ def me(request):
     if request.method == "POST":
         form = ReloginForm(request.POST)
         if not form.is_valid():
-            messages.error(request, "Enter your phone number and the 6-digit PIN from your payment.")
+            messages.error(request, "Enter your phone number and the 4-digit PIN from your payment.")
             return render(request, "portal/me.html", {"relogin": form})
         sub, why = me_cookie.check_pin(form.cleaned_data["phone"], form.cleaned_data["pin"])
         if not sub:

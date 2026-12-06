@@ -97,6 +97,8 @@ else:
     }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Creates the FreeRADIUS tables (unmanaged models) in the test database.
+TEST_RUNNER = "config.test_runner.UnmanagedTablesRunner"
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = env("TZ", "Africa/Nairobi")
 USE_I18N = False

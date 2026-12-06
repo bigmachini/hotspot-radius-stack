@@ -12,6 +12,7 @@ from django.core import signing
 from django.core.cache import cache
 from django.db import DatabaseError, transaction
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 
 from apps.customers.models import Customer, Subscription
 
@@ -68,7 +69,7 @@ def check_pin(phone: str, pin: str) -> tuple[Subscription | None, str]:
     sub = customer.active_subscription() if customer else None
     if not sub:
         return None, "none"
-    if sub.radius_password != pin:
+    if not constant_time_compare(sub.radius_password, pin):
         pin_failed(phone)
         return None, "pin"
     pin_ok(phone)

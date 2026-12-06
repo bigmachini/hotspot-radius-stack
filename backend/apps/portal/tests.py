@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -273,3 +274,88 @@ class DoubleTapTests(TestCase):
         html = self.client.get("/").content.decode()
         self.assertIn('id="pay-btn"', html)
         self.assertIn("btn.disabled = true", html)
+
+
+LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "pin-tests"}}
+
+
+class FourDigitPinTests(TestCase):
+    def test_new_pin_is_four_digits(self):
+        from apps.customers.models import new_pin
+        for _ in range(200):
+            self.assertRegex(new_pin(), r"^\d{4}$")
+
+    def test_relogin_form_accepts_four_and_six_digits(self):
+        from .forms import ReloginForm
+        for pin in ("0427", "583330"):
+            self.assertTrue(ReloginForm({"phone": "0712345678", "pin": pin}).is_valid(), pin)
+        for pin in ("123", "12345", "12a4"):
+            form = ReloginForm({"phone": "0712345678", "pin": pin})
+            self.assertFalse(form.is_valid(), pin)
+            self.assertIn("pin", form.errors)
+
+
+@override_settings(CACHES=LOCMEM, HOTSPOT_LOGIN_URL="http://10.10.0.1/login",
+                   MPESA={**settings.MPESA, "CALLBACK_TOKEN": "cb-token"})
+class FourDigitPurchaseTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.plan = Plan.objects.create(name="1 Hour", slug="pin1", price_kes=10, duration_minutes=60)
+
+    @mock.patch("apps.payments.services._queue_receipt")
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_pin", "MerchantRequestID": "m"})
+    def test_purchase_gives_four_digit_pin_in_radcheck(self, _push, _receipt):
+        import json
+        from apps.payments.models import Payment
+        from apps.radius.models import RadCheck
+        resp = self.client.post("/buy/", {"plan": self.plan.pk, "phone": "0712345678"})
+        payment = Payment.objects.get()
+        self.assertEqual(resp["Location"], f"/wait/{payment.pk}/")
+        body = {"Body": {"stkCallback": {
+            "MerchantRequestID": "m", "CheckoutRequestID": "ws_pin", "ResultCode": 0, "ResultDesc": "OK",
+            "CallbackMetadata": {"Item": [{"Name": "Amount", "Value": 10},
+                                          {"Name": "MpesaReceiptNumber", "Value": "TLKPIN1"}]}}}}
+        with self.captureOnCommitCallbacks(execute=True):
+            cb = self.client.post("/mpesa/callback/cb-token/", json.dumps(body), content_type="application/json")
+        self.assertEqual(cb.status_code, 200)
+        sub = Subscription.objects.get(payment=payment)
+        self.assertRegex(sub.radius_password, r"^\d{4}$")
+        radcheck = RadCheck.objects.get(username="254712345678", attribute="Cleartext-Password")
+        self.assertEqual(radcheck.value, sub.radius_password)
+        status = self.client.get(f"/status/{payment.pk}/").json()
+        self.assertEqual(status["pin"], sub.radius_password)
+        self.assertIn(f"password={sub.radius_password}", status["login_url"])
+
+
+@override_settings(CACHES=LOCMEM, HOTSPOT_LOGIN_URL="http://10.10.0.1/login")
+class OldPinAndLockoutTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        plan = Plan.objects.create(name="1 Hour", slug="pin2", price_kes=10, duration_minutes=60)
+        self.customer = Customer.objects.create(phone="254712345678")
+        self.sub = Subscription.objects.create(customer=self.customer, plan=plan, radius_password="583330",
+                                               expires_at=timezone.now() + timedelta(hours=1))
+
+    def relogin(self, pin):
+        return self.client.post("/relogin/", {"phone": "0712345678", "pin": pin})
+
+    def test_old_six_digit_pin_still_logs_in(self):
+        resp = self.relogin("583330")
+        self.assertTrue(resp["Location"].startswith("http://10.10.0.1/login?"))
+        self.assertIn("password=583330", resp["Location"])
+        self.assertIn("dst=https%3A%2F%2Fwww.google.com%2F", resp["Location"])
+
+    def test_four_digit_pin_logs_in(self):
+        Subscription.objects.filter(pk=self.sub.pk).update(radius_password="0427")
+        resp = self.relogin("0427")
+        self.assertIn("password=0427", resp["Location"])
+
+    def test_five_wrong_pins_lock_out_even_the_right_pin(self):
+        for _ in range(5):
+            self.assertEqual(self.relogin("0000")["Location"], "/")
+        resp = self.relogin("583330")
+        self.assertEqual(resp["Location"], "/")
+        msgs = [str(m) for m in self.client.get("/").context["messages"]]
+        self.assertTrue(any("Too many wrong PINs" in m for m in msgs), msgs)

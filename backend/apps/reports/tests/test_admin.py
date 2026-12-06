@@ -1,10 +1,8 @@
 """Every admin page loads with the Unfold theme."""
 from unittest import mock
 
-from django.apps import apps
 from django.contrib import admin
 from django.contrib.auth.models import User
-from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 
@@ -13,23 +11,9 @@ from apps.payments.models import Payment
 from apps.plans.models import Plan
 
 
+# The RADIUS tables (unmanaged models) are created for the test database by
+# config.test_runner.UnmanagedTablesRunner.
 class AdminPagesTests(TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # The RADIUS tables are unmanaged (created by postgres/init SQL), so make them for the test DB.
-        cls.unmanaged = [m for m in apps.get_models() if not m._meta.managed and not m._meta.proxy]
-        with connection.schema_editor() as editor:
-            for model in cls.unmanaged:
-                editor.create_model(model)
-        super().setUpClass()
-
-    @classmethod
-    def tearDownClass(cls):
-        super().tearDownClass()
-        with connection.schema_editor() as editor:
-            for model in cls.unmanaged:
-                editor.delete_model(model)
-
     def setUp(self):
         self.user = User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only")
         self.client.force_login(self.user)

@@ -114,6 +114,10 @@ On a fresh database, migrations add three starter packages: **1 Hour (KES 10, 2M
 
 **Before going live**, check `apps/payments/daraja.py` against the current Daraja docs, and set `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline` plus `MPESA_PARTY_B` if you use a till rather than a paybill. SMS receipts are off until you set `SMS_PROVIDER=africastalking` and its keys.
 
+**PINs** are 4 digits. PINs issued before that change (6 digits) still work until their package ends. Five wrong PINs for one phone number on the 'Already paid?' form lock that number out for 15 minutes.
+
+To run the tests: `docker compose exec backend python manage.py test apps`.
+
 To run Django commands: `docker compose exec backend python manage.py <command>`. After changing models: `makemigrations`, then rebuild with `docker compose up -d --build backend worker`.
 
 ### CoA / Disconnect by hand

@@ -24,8 +24,12 @@ class Customer(models.Model):
         ).order_by("-expires_at").first()
 
 
+PIN_LENGTH = 4
+
+
 def new_pin() -> str:
-    return f"{secrets.randbelow(10**6):06d}"
+    """Random 4-digit PIN, e.g. "0427". Older 6-digit PINs stay valid until they expire."""
+    return f"{secrets.randbelow(10**PIN_LENGTH):0{PIN_LENGTH}d}"
 
 
 class Subscription(models.Model):
