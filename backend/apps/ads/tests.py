@@ -273,7 +273,7 @@ class PortalFlowTests(AdsTestCase):
     def test_full_flow_logs_in_via_router(self, _coa):
         c = self.campaign(free_minutes=20)
         html = self.client.get("/", self.params).content.decode()
-        self.assertIn("Watch a 30s ad for free WiFi", html)
+        self.assertIn("Watch 30s ad", html)
         self.assertIn("Pay with M-Pesa", html)
         consent = self.client.get("/free/").content.decode()
         self.assertIn("Sponsored by Acme Water", consent)

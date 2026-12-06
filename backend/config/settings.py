@@ -73,6 +73,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.portal.context_processors.support",
             ],
         },
     },
@@ -185,6 +186,8 @@ MPESA = {
 HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://login.kredoh.com/login")
 # Where customers land after logging in ("Start browsing" on the router page).
 AFTER_LOGIN_URL = env("AFTER_LOGIN_URL", "https://www.google.com/")
+# Customer care number shown on the portal, e.g. 0712 345 678. Empty hides the line.
+SUPPORT_PHONE = env("SUPPORT_PHONE", "").strip()
 
 # --- Sponsored free WiFi (apps.ads) ---
 # Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so

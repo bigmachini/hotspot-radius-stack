@@ -23,6 +23,11 @@ class Plan(models.Model):
     rate_limit = models.CharField(
         max_length=60, blank=True, validators=[rate_limit_validator],
         help_text="upload/download as MikroTik sees it, e.g. 2M/5M")
+    devices = models.PositiveSmallIntegerField(
+        default=1, validators=[MinValueValidator(1)],
+        help_text="Devices shown on the login page. The router's hotspot user profile (shared-users) "
+                  "must allow at least this many.")
+    is_popular = models.BooleanField(default=False, help_text="Tag as 'Most popular' on the login page")
     is_active = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=0)
 
@@ -35,6 +40,22 @@ class Plan(models.Model):
     @property
     def radius_group(self) -> str:
         return f"plan_{self.slug}"
+
+    @property
+    def speed_label(self) -> str:
+        """Download speed from the rate limit, e.g. 2M/5M -> 5 Mbps. Empty when there is no limit."""
+        if not self.rate_limit:
+            return ""
+        down = self.rate_limit.split()[0].split("/")[-1]
+        num, unit = (down[:-1], down[-1].upper()) if down[-1] in "kKmM" else (down, "")
+        return {"M": f"{num} Mbps", "K": f"{num} kbps"}.get(unit, f"{int(num) // 1_000_000 or num} Mbps")
+
+    @property
+    def data_label(self) -> str:
+        if not self.data_limit_mb:
+            return "Unlimited"
+        mb = self.data_limit_mb
+        return f"{mb // 1024} GB" if mb % 1024 == 0 else (f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb} MB")
 
     @property
     def duration(self) -> timedelta:
