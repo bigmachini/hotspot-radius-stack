@@ -231,7 +231,9 @@ def _nav(title, icon, url_name):
 UNFOLD = {
     "SITE_TITLE": "Kredoh WiFi",
     "SITE_HEADER": "Kredoh WiFi",
-    "SITE_LOGO": lambda request: static("portal/logo.png"),
+    # Unfold swaps these with its light/dark theme: white logo on the dark admin.
+    "SITE_LOGO": {"light": lambda request: static("portal/logo.png"),
+                  "dark": lambda request: static("portal/logo-white.png")},
     "SITE_FAVICONS": [{"rel": "icon", "sizes": "32x32", "type": "image/png",
                        "href": lambda request: static("portal/favicon-32.png")}],
     # Kredoh purple, with 600 = #7D4CF5 (Unfold's buttons and active links use 600).
