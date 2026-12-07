@@ -4,14 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#7D4CF5">
-  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'portal/favicon-32.png' %}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'portal/favicon-32.png' %}" media="(prefers-color-scheme: light)">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'portal/favicon-32-white.png' %}" media="(prefers-color-scheme: dark)">
   <title>{% block title %}Kredoh WiFi{% endblock %}</title>
   <style>
     /* Kredoh brand: purple #7D4CF5 (gradient to #9466FA), navy #180C35, white.
        Buttons use solid #7D4CF5: white text on it passes WCAG AA (4.97:1); the lighter #9466FA end doesn't. */
-    :root{--brand:#7D4CF5;--brand-2:#9466FA;--brand-dark:#6534E0;--brand-soft:#F3EEFF;--ink:#180C35;--muted:#5B5470;--line:#E6E1F2}
+    :root{--brand:#7D4CF5;--brand-2:#9466FA;--brand-dark:#6534E0;--brand-soft:#F3EEFF;--ink:#180C35;--muted:#5B5470;--line:#E6E1F2;
+      --bg:#fff;--card:#fff;--link:#6534E0;--err:#B42318;color-scheme:light dark}
+    /* Dark mode follows the phone's setting: navy page, white logo, lighter purple for text links. */
+    @media (prefers-color-scheme:dark){:root{--bg:#110A26;--card:#1C1340;--line:#352B63;--ink:#F1ECFF;--muted:#B5ACCD;
+      --brand-soft:#2A1E57;--link:#BBA0FF;--err:#FF8A80}}
     *{box-sizing:border-box}
-    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#fff;color:var(--ink)}
+    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
     header.brand{background:linear-gradient(90deg,var(--brand),var(--brand-2));height:6px}
     main{max-width:480px;margin:0 auto;padding:8px 14px 20px}
     .top{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px}
@@ -22,27 +27,27 @@
     a.pill:hover{background:var(--brand-dark)}
     @media (max-width:340px){.top:has(.pill) .logo img{height:32px} a.pill{padding:7px 10px;font-size:.8rem}}
     h1{font-size:1.25rem;margin:12px 0 4px;color:var(--ink)} h2{font-size:1.1rem;margin:18px 0 6px}
-    a{color:var(--brand-dark)}
-    .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
+    a{color:var(--link)}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
     label.plan{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;border:1.5px solid var(--line);border-radius:12px;margin:8px 0;cursor:pointer}
     label.plan:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
-    label.plan strong{color:var(--brand-dark)}
+    label.plan strong{color:var(--link)}
     input[type=radio]{accent-color:var(--brand);width:18px;height:18px;vertical-align:-3px}
-    input[type=text],input[type=tel]{width:100%;padding:12px;font-size:1rem;border:1.5px solid var(--line);border-radius:10px;color:var(--ink)}
+    input[type=text],input[type=tel]{width:100%;padding:12px;font-size:1rem;border:1.5px solid var(--line);border-radius:10px;color:var(--ink);background:var(--bg)}
     input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(125,76,245,.2)}
     button,a.button{display:block;width:100%;text-align:center;padding:14px;font-size:1.05rem;font-weight:600;border:0;border-radius:12px;
       background:var(--brand);color:#fff;text-decoration:none;margin-top:12px;cursor:pointer}
     button:hover,a.button:hover{background:var(--brand-dark)}
     button:disabled{opacity:.65;cursor:progress}
-    button.secondary,a.secondary-link{background:#fff;color:var(--brand-dark);border:1.5px solid var(--brand)}
+    button.secondary,a.secondary-link{background:var(--card);color:var(--link);border:1.5px solid var(--brand)}
     button.linkish{background:none;color:var(--muted);font-size:.85rem;font-weight:400;padding:8px;margin-top:8px;text-decoration:underline}
-    .err{color:#B42318}.muted{color:var(--muted);font-size:.9rem}
+    .err{color:var(--err)}.muted{color:var(--muted);font-size:.9rem}
     .ok{border-left:4px solid var(--brand)}
     .cred{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
-    .big{font-size:1.5rem;letter-spacing:.03em}.pin{font-size:2rem;letter-spacing:.2em;color:var(--brand-dark)}
+    .big{font-size:1.5rem;letter-spacing:.03em}.pin{font-size:2rem;letter-spacing:.2em;color:var(--link)}
     .bar{height:8px;background:var(--brand-soft);border-radius:4px;overflow:hidden;margin-top:8px}
     .bar span{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
-    details summary{cursor:pointer;font-weight:600;color:var(--brand-dark)}
+    details summary{cursor:pointer;font-weight:600;color:var(--link)}
     footer{text-align:center;color:var(--muted);font-size:.8rem;padding:4px 14px 20px;line-height:1.7}
     footer .care{display:block;color:var(--ink);font-size:.85rem}
     footer .care a{font-weight:600;text-decoration:none}
@@ -55,7 +60,7 @@
 <header class="brand"></header>
 <main>
   <div class="top">
-    <a class="logo" href="{% url 'portal-index' %}"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></a>
+    <a class="logo" href="{% url 'portal-index' %}"><picture><source srcset="{% static 'portal/logo-white.png' %}" media="(prefers-color-scheme: dark)"><img src="{% static 'portal/logo.png' %}" alt="Kredoh WiFi" width="204" height="52"></picture></a>
     {% block top_action %}{% endblock %}
   </div>
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
