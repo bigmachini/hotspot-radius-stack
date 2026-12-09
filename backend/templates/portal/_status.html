@@ -1,4 +1,5 @@
 {# Package status for a recognised customer. Needs `me` (apps.portal.customer.package_status) and `hs`. #}
+{# The buy page passes plans_below=True: its Buy now tiles replace the button. #}
 <div class="card ok" id="my-package">
   {% if me.active %}
   <p><strong>{{ me.plan }}</strong> <span class="muted">· {{ me.phone }}</span></p>
@@ -22,7 +23,7 @@
   {% else %}
   <p><strong>Welcome back, {{ me.phone }}</strong></p>
   <p class="muted">You have no active package{% if me.last_plan %} (last one: {{ me.last_plan }}){% endif %}.</p>
-  <a class="button" href="{% url 'portal-index' %}#buy">Buy a package</a>
+  {% if not plans_below %}<a class="button" href="{% url 'portal-index' %}#buy">Buy a package</a>{% endif %}
   {% endif %}
   {% if me.active %}{% include "portal/_app_link.html" %}{% endif %}
   <form method="post" action="{% url 'portal-forget' %}">{% csrf_token %}

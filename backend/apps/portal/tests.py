@@ -195,6 +195,57 @@ class HeaderPillTests(TestCase):
 
 
 @mock.patch("apps.radius.services.bytes_used_since", return_value=0)
+class ReturningCustomerButtonsTests(TestCase):
+    """The Buy now tiles and the Already paid tab do these jobs for a recognised customer."""
+    PILL = 'id="pill-relogin"'
+    BUY = ">Buy a package</a>"
+
+    def setUp(self):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            self.plan = Plan.objects.create(name="1 Hour", slug="rc1", price_kes=10, duration_minutes=60)
+        self.customer = Customer.objects.create(phone="254712345671")
+
+    def subscribe(self, **kwargs):
+        Subscription.objects.create(customer=self.customer, plan=self.plan, radius_password="1111", **kwargs)
+
+    def get(self, path="/"):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from . import customer as me_cookie
+        response = HttpResponse()
+        me_cookie.remember(RequestFactory().get("/"), response, self.customer)
+        self.client.cookies[me_cookie.COOKIE] = response.cookies[me_cookie.COOKIE].value
+        return self.client.get(path).content.decode()
+
+    def test_no_active_package(self, _used):
+        self.subscribe(status=Subscription.Status.EXPIRED, expires_at=timezone.now() - timedelta(hours=1))
+        html = self.get()
+        self.assertIn("Welcome back, 254712345671", html)
+        self.assertIn("(last one: 1 Hour)", html)
+        self.assertIn("Forget this device", html)
+        self.assertNotIn(self.BUY, html)
+        self.assertNotIn(self.PILL, html)
+        self.assertIn(">Buy now</button>", html)
+        self.assertIn('id="tab-relogin"', html)  # the tabs stay
+
+    def test_active_package_keeps_its_buttons(self, _used):
+        self.subscribe(expires_at=timezone.now() + timedelta(hours=1))
+        html = self.get("/?link_login=http://10.10.0.1/login")
+        self.assertIn("Connect this device", html)
+        self.assertIn(">Top up</a>", html)
+        self.assertNotIn(self.PILL, html)
+
+    def test_my_package_page_keeps_buy_link(self, _used):
+        self.assertIn(self.BUY, self.get("/me/"))  # no plan tiles there
+
+    def test_anonymous_visitor_keeps_header_button(self, _used):
+        html = self.client.get("/").content.decode()
+        self.assertIn(self.PILL, html)
+        self.assertNotIn("Welcome back", html)
+
+
+@mock.patch("apps.radius.services.bytes_used_since", return_value=0)
 class AppLinkTests(TestCase):
     APP = "play.google.com/store/apps/details?id=com.kredoh.app"
 

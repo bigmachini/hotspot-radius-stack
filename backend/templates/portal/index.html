@@ -1,5 +1,5 @@
 {% extends "portal/base.html" %}
-{% block top_action %}{% if not me.active %}<a class="pill" href="#relogin" id="pill-relogin">Already paid? Log in</a>{% endif %}{% endblock %}
+{% block top_action %}{% if not me %}<a class="pill" href="#relogin" id="pill-relogin">Already paid? Log in</a>{% endif %}{% endblock %}
 {% block extra_style %}
     /* Login page: tabs, a grid of plan cards, a short how-to. Sized for 360px phones first. */
     .tabs{display:flex;gap:4px;padding:4px;margin:8px 0 10px;background:var(--brand-soft);border-radius:12px}
@@ -51,7 +51,7 @@
 {% endblock %}
 {% block content %}
 {% if me %}
-{% include "portal/_status.html" %}
+{% include "portal/_status.html" with plans_below=True %}
 {% endif %}
 
 {% if not me.active %}
