@@ -19,13 +19,12 @@
     body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
     header.brand{background:linear-gradient(90deg,var(--brand),var(--brand-2));height:6px}
     main{max-width:480px;margin:0 auto;padding:8px 14px 20px}
-    .top{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px}
-    .top:has(.pill){justify-content:space-between}
-    .logo{display:block;min-width:0}.logo img{display:block;height:44px;width:auto;max-width:100%}
-    .top:has(.pill) .logo img{height:36px}
+    /* The logo keeps the same place and size whether or not a page puts a pill beside it. */
+    .top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;margin:6px 0 2px}
+    .logo{display:block;min-width:0}.logo img{display:block;height:36px;width:auto;max-width:100%}
     a.pill{flex:none;white-space:nowrap;padding:8px 14px;border-radius:999px;background:var(--brand);color:#fff;font-size:.85rem;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgba(125,76,245,.3)}
     a.pill:hover{background:var(--brand-dark)}
-    @media (max-width:340px){.top:has(.pill) .logo img{height:32px} a.pill{padding:7px 10px;font-size:.8rem}}
+    @media (max-width:340px){.logo img{height:32px} a.pill{padding:7px 10px;font-size:.8rem}}
     h1{font-size:1.25rem;margin:12px 0 4px;color:var(--ink)} h2{font-size:1.1rem;margin:18px 0 6px}
     a{color:var(--link)}
     .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 10px rgba(24,12,53,.05)}
