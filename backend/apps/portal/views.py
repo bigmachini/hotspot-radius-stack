@@ -17,6 +17,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from apps.customers.phone import display_format
 from apps.payments.daraja import DarajaError
 from apps.payments.models import Payment
 from apps.payments.services import start_payment
@@ -55,7 +56,7 @@ def _router_login_url(hs: dict, username: str, password: str) -> str | None:
 def _portal_context(request, hs, form=None):
     customer = me_cookie.recognised(request)
     if form is None:
-        form = BuyForm(initial={"phone": f"0{customer.phone[3:]}"} if customer else None)
+        form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs,
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
@@ -115,7 +116,7 @@ def _own_payment(request, pk) -> Payment:
 
 def wait(request, pk):
     payment = _own_payment(request, pk)
-    return render(request, "portal/wait.html", {"payment": payment})
+    return render(request, "portal/wait.html", {"payment": payment, "phone": display_format(payment.phone)})
 
 
 def status(request, pk):
@@ -124,7 +125,7 @@ def status(request, pk):
     if payment.status == Payment.Status.SUCCESS and hasattr(payment, "subscription"):
         sub = payment.subscription
         hs = request.session.get(SESSION_KEY, {})
-        data.update(username=sub.radius_username, pin=sub.radius_password,
+        data.update(username=sub.radius_username, phone=display_format(sub.radius_username), pin=sub.radius_password,
                     expires=sub.expires_at.isoformat(), sms=bool(settings.SMS.get("PROVIDER")),
                     login_url=_router_login_url(hs, sub.radius_username, sub.radius_password))
         response = JsonResponse(data)

@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from apps.customers.models import Customer, Subscription
+from apps.customers.phone import display_format
 
 log = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def _mb(n: float) -> str:
 def package_status(customer: Customer) -> dict:
     """What the status card shows. `active` is False when there's nothing left."""
     sub = customer.active_subscription()
-    data = {"phone": customer.phone, "active": bool(sub)}
+    data = {"phone": display_format(customer.phone), "active": bool(sub)}
     if not sub:
         last = customer.subscriptions.select_related("plan").first()
         data["last_plan"] = last.plan.name if last else ""

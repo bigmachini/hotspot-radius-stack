@@ -92,7 +92,7 @@ class CustomerStatusTests(TestCase):
         home = self.client.get("/").content.decode()
         self.assertIn("Time left", home)
         self.assertIn("Top up", home)
-        self.assertIn('value="0712345678"', home)
+        self.assertIn('value="0712 345 678"', home)
         self.assertNotIn(">123456<", home)  # the PIN is never shown on the status card
 
     def test_wrong_pin_does_not_recognise(self, _used):
@@ -247,7 +247,7 @@ class ReturningCustomerButtonsTests(TestCase):
     def test_no_active_package(self, _used):
         self.subscribe(status=Subscription.Status.EXPIRED, expires_at=timezone.now() - timedelta(hours=1))
         html = self.get()
-        self.assertIn("Welcome back, 254712345671", html)
+        self.assertIn("Welcome back, 0712 345 671", html)
         self.assertIn("(last one: 1 Hour)", html)
         self.assertIn("Forget this device", html)
         self.assertNotIn(self.BUY, html)
@@ -463,3 +463,52 @@ class PlanCardTests(TestCase):
         self.assertEqual(Plan(rate_limit="2M/5M").speed_label, "5 Mbps")
         self.assertEqual(Plan(rate_limit="256k/512k").speed_label, "512 kbps")
         self.assertEqual(Plan(rate_limit="").speed_label, "")
+
+
+class PhoneFormatTests(TestCase):
+    STYLES = ("0711234567", "711234567", "254711234567", "+254711234567", "0711 234 567", "0711-234-567",
+              "+254 711 234 567", "2540711234567", "+254 0711 234567", "+254 0711 234 567", "00254711234567",
+              "0711.234.567", "(0711) 234567", "\u202a+254 711 234 567\u202c")
+    WRONG = ("", "071123456", "07112345678", "25471123456", "0811234567", "+255711234567", "0711o34567",
+             "+0711234567", "0254711234567")
+
+    def test_every_style_becomes_254(self):
+        from .forms import ReloginForm
+        for phone in self.STYLES:
+            with self.subTest(phone=phone):
+                form = ReloginForm({"phone": phone, "pin": "4821"})
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data["phone"], "254711234567")
+
+    def test_wrong_numbers_are_refused(self):
+        from apps.customers.phone import normalize_msisdn
+        for phone in self.WRONG:
+            with self.subTest(phone=phone):
+                self.assertIsNone(normalize_msisdn(phone))
+
+    def test_display(self):
+        from apps.customers.phone import display_format
+        self.assertEqual(display_format("254711234567"), "0711 234 567")
+        self.assertEqual(display_format("free3ca49cf9"), "free3ca49cf9")
+
+    def test_login_box_has_a_hint(self):
+        for path in ("/", "/me/"):
+            html = self.client.get(path).content.decode()
+            self.assertIn('placeholder="07XX XXX XXX"', html[html.index("Phone number"):])
+
+    def test_payment_page_shows_the_local_number(self):
+        from apps.payments.models import Payment
+        plan = Plan.objects.create(name="1 Hour", slug="pf1", price_kes=10, duration_minutes=60)
+        payment = Payment.objects.create(phone="254711234567", plan=plan, amount=10, status=Payment.Status.SUCCESS)
+        Subscription.objects.create(customer=Customer.objects.create(phone="254711234567"), plan=plan,
+                                    payment=payment, radius_password="4821",
+                                    expires_at=timezone.now() + timedelta(hours=1))
+        session = self.client.session
+        session["payments"] = [payment.pk]
+        session.save()
+        html = self.client.get(f"/wait/{payment.pk}/").content.decode()
+        self.assertIn("to 0711 234 567.", html)
+        self.assertNotIn("254711234567", html)
+        status = self.client.get(f"/status/{payment.pk}/").json()
+        self.assertEqual((status["phone"], status["username"]), ("0711 234 567", "254711234567"))
+        self.assertIn("username=254711234567", status["login_url"])  # the WiFi login still needs 254

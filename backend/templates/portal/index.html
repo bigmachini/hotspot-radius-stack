@@ -228,7 +228,7 @@
     const saved = JSON.parse(localStorage.getItem("hotspot_login") || "null");
     const f = document.querySelector('form[action="{% url 'portal-relogin' %}"]');
     if (saved && f) {
-      f.querySelector('[name="phone"]').value = saved.phone;
+      f.querySelector('[name="phone"]').value = saved.phone.replace(/^254(?=\d{9}$)/, "0");  // older pages saved 254…
       f.querySelector('[name="pin"]').value = saved.pin;
       const tab = document.getElementById("tab-relogin");
       if (tab) tab.textContent = "Already paid ✓";

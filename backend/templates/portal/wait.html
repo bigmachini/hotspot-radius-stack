@@ -2,7 +2,7 @@
 {% block content %}
 <h1 id="title">Check your phone</h1>
 <div class="card" id="box">
-  <p>We sent an M-Pesa prompt for <strong>KES {{ payment.amount }}</strong> ({{ payment.plan.name }}) to {{ payment.phone }}.</p>
+  <p>We sent an M-Pesa prompt for <strong>KES {{ payment.amount }}</strong> ({{ payment.plan.name }}) to {{ phone }}.</p>
   <p class="muted" id="msg">Waiting for payment…</p>
 </div>
 
@@ -10,7 +10,7 @@
   <div class="card ok">
     <p><strong>Payment received. Your package is ready.</strong></p>
     <p class="muted">Save these details. You need them to reconnect on this WiFi.</p>
-    <div class="cred"><span class="muted">Phone</span><strong class="big" data-f="username"></strong></div>
+    <div class="cred"><span class="muted">Phone</span><strong class="big" data-f="phone"></strong></div>
     <div class="cred"><span class="muted">PIN</span><strong class="big pin" data-f="pin"></strong></div>
     <p class="muted" data-f="expires"></p>
     <button type="button" class="secondary" id="copy">Copy phone and PIN</button>
@@ -34,14 +34,14 @@
     document.getElementById("title").textContent = "You're paid";
     box.replaceWith(document.getElementById("paid").content.cloneNode(true));
     const set = (f, v) => document.querySelector(`[data-f="${f}"]`).textContent = v;
-    set("username", d.username);
+    set("phone", d.phone);
     set("pin", d.pin);
     if (d.expires) set("expires", "Valid until " + new Date(d.expires).toLocaleString());
     set("sms", d.sms ? "We're sending your PIN by SMS." : "");
-    try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.username, pin: d.pin})); } catch (e) {}
+    try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.phone, pin: d.pin})); } catch (e) {}
 
     document.getElementById("copy").onclick = async (ev) => {
-      const text = `Phone: ${d.username}  PIN: ${d.pin}`;
+      const text = `Phone: ${d.phone}  PIN: ${d.pin}`;
       try { await navigator.clipboard.writeText(text); ev.target.textContent = "Copied"; }
       catch (e) { ev.target.textContent = text; }
     };
