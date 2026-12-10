@@ -115,7 +115,7 @@ On a fresh database, migrations add three starter packages: **1 Hour (KES 10, 2M
 2. **Plans**: add your packages. Speed is upload/download, e.g. `2M/5M`.
 3. Test with the Daraja sandbox (`MPESA_ENV=sandbox`, shortcode `174379` and the sandbox passkey from the Daraja portal), then switch to production credentials.
 
-**Before going live**, check `apps/payments/daraja.py` against the current Daraja docs, and set `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline` plus `MPESA_PARTY_B` if you use a till rather than a paybill. SMS receipts are off until you set `SMS_PROVIDER` (`bongasms` or `africastalking`) and its keys in `.env`. The admin's SMS messages page shows what was sent and, with BongaSMS, delivered; it never holds the PIN.
+**Before going live**, check `apps/payments/daraja.py` against the current Daraja docs, and set `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline` plus `MPESA_PARTY_B` if you use a till rather than a paybill. SMS receipts are off until you set `SMS_PROVIDER` (`bongasms` or `africastalking`) and its keys in `.env`. The admin's SMS messages page shows what was sent and, with BongaSMS, delivered. It shows each message with the customer's PIN, so only give staff its "view" permission if they may see PINs.
 
 **PINs** are 4 digits. PINs issued before that change (6 digits) still work until their package ends. Five wrong PINs for one phone number on the 'Already paid?' form lock that number out for 15 minutes.
 

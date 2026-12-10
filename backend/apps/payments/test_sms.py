@@ -183,3 +183,30 @@ class BongaSmsTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertNotIn('name="_save"', page.content.decode())
         self.assertEqual(self.client.get(reverse("admin:payments_smsmessage_add")).status_code, 403)
+
+    def test_admin_shows_the_message_and_the_error(self):
+        payment = Payment.objects.create(phone="254712345678", plan=self.plan, amount=10, mpesa_receipt="TLKADM1")
+        Subscription.objects.filter(pk=self.sub.pk).update(payment=payment)
+        SmsMessage.objects.filter(pk=self.sms.pk).update(status="failed", error="666: no credits")
+        self.client.force_login(User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only"))
+        with mock.patch(POST, return_value=reply({"status": 222, "unique_id": "c"})) as post:
+            send_receipt_sms.apply(args=[self.sub.pk])
+        sent = post.call_args.kwargs["files"]["txtMessage"][1]
+        self.assertIn(f"PIN {PIN}. Ref TLKADM1", sent)
+        for url in (reverse("admin:payments_smsmessage_changelist"),
+                    reverse("admin:payments_smsmessage_change", args=[self.sms.pk])):
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                self.assertIn(sent, html)
+                self.assertIn("666: no credits", html)
+
+    def test_message_is_blank_once_the_subscription_is_deleted(self):
+        self.sub.delete()
+        self.sms.refresh_from_db()
+        self.assertEqual(self.sms.text, "")
+        self.client.force_login(User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only"))
+        self.assertEqual(self.client.get(reverse("admin:payments_smsmessage_changelist")).status_code, 200)
+
+    def test_staff_without_permission_cannot_see_messages(self):
+        self.client.force_login(User.objects.create_user("clerk", password="pw-for-tests-only", is_staff=True))
+        self.assertEqual(self.client.get(reverse("admin:payments_smsmessage_changelist")).status_code, 403)

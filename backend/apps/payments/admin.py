@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 
 from .models import MpesaCallback, Payment, SmsMessage
@@ -34,12 +35,20 @@ class MpesaCallbackAdmin(ModelAdmin):
 
 @admin.register(SmsMessage)
 class SmsMessageAdmin(ModelAdmin):
-    """Read-only log."""
-    list_display = ("created_at", "phone", "template", "status", "delivery_status", "error")
+    """Read-only log. The message shows the customer's PIN, so staff can read it out when an SMS fails."""
+    list_display = ("created_at", "phone", "status", "message", "error", "delivery_status")
+    fields = ("created_at", "phone", "status", "message", "error", "delivery_status", "delivery_status_desc",
+              "unique_id", "template", "subscription", "updated_at")
+    readonly_fields = ("message",)
     list_filter = ("status", "template")
     search_fields = ("phone", "unique_id")
     date_hierarchy = "created_at"
-    list_select_related = ("subscription",)
+    list_select_related = ("subscription__customer", "subscription__plan", "subscription__payment")
+
+    @admin.display(description="Message", empty_value="-")
+    def message(self, obj):
+        # Wraps instead of stretching the table.
+        return format_html('<div style="white-space:normal;min-width:260px">{}</div>', obj.text) if obj.text else None
 
     def has_add_permission(self, request):
         return False

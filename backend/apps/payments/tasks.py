@@ -51,10 +51,9 @@ def send_receipt_sms(self, subscription_id: int, sms_id: int | None = None):
     from apps.customers.models import Subscription
 
     sub = Subscription.objects.select_related("customer", "plan", "payment").get(pk=subscription_id)
-    receipt = sub.payment.mpesa_receipt if sub.payment else ""
     row = SmsMessage.objects.filter(pk=sms_id)
     try:
-        result = send_sms(sub.customer.phone, receipt_text(sub, receipt))
+        result = send_sms(sub.customer.phone, subscription_receipt(sub))
     except requests.RequestException as exc:
         # The exception's type only: its text can carry request details.
         name = type(exc).__name__
@@ -107,6 +106,10 @@ def _sms_plain(text: str) -> str:
     text = text.translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014", "''\"\"--"))
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return " ".join(re.sub(r"[`^{}\\\[\]~|]", " ", text).split())
+
+
+def subscription_receipt(sub) -> str:
+    return receipt_text(sub, sub.payment.mpesa_receipt if sub.payment else "")
 
 
 def receipt_text(sub, receipt: str = "") -> str:

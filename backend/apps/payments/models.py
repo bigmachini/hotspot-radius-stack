@@ -53,7 +53,10 @@ class MpesaCallback(models.Model):
 
 
 class SmsMessage(models.Model):
-    """Log of SMS sent to customers. The text isn't kept, because it contains the PIN."""
+    """Log of SMS sent to customers.
+
+    The text contains the PIN, so it isn't copied here: `text` rebuilds it from the subscription.
+    """
 
     class Status(models.TextChoices):
         QUEUED = "queued"
@@ -81,3 +84,9 @@ class SmsMessage(models.Model):
 
     def __str__(self):
         return f"{self.phone} {self.template} {self.status}"
+
+    @property
+    def text(self) -> str:
+        """The message, or "" if its subscription has been deleted."""
+        from .tasks import subscription_receipt
+        return subscription_receipt(self.subscription) if self.subscription and self.template == "receipt" else ""
