@@ -124,6 +124,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+    # At DEBUG urllib3 logs request URLs, and BongaSMS delivery reports put the API key in theirs.
+    "loggers": {"urllib3": {"level": "INFO"}},
 }
 
 # --- Celery ---
@@ -151,6 +153,10 @@ CELERY_BEAT_SCHEDULE = {
     "close-stale-radacct": {
         "task": "apps.radius.tasks.close_stale_sessions",
         "schedule": crontab(minute="*/15"),
+    },
+    "fetch-sms-delivery": {
+        "task": "apps.payments.tasks.fetch_sms_delivery",
+        "schedule": 300.0,
     },
     "end-expired-free-access": {
         "task": "apps.ads.tasks.end_expired_free_access",
@@ -210,12 +216,22 @@ AD_BIND_LOGIN_TO_MAC = env_bool("AD_BIND_LOGIN_TO_MAC", True)
 # Optional speed limit for free sessions, e.g. 1M/2M. Empty: none.
 AD_FREE_RATE_LIMIT = env("AD_FREE_RATE_LIMIT", "")
 
-# --- SMS (optional, e.g. Africa's Talking) ---
+# --- SMS receipts (optional) ---
 SMS = {
-    "PROVIDER": env("SMS_PROVIDER", ""),  # "" disables SMS; "africastalking"
+    "PROVIDER": env("SMS_PROVIDER", ""),  # "" disables SMS; "bongasms" or "africastalking"
+    # Africa's Talking only:
     "USERNAME": env("SMS_USERNAME", ""),
     "API_KEY": env("SMS_API_KEY", ""),
     "SENDER_ID": env("SMS_SENDER_ID", ""),
+}
+# The addresses must be https: they carry the API secret and customer PINs.
+BONGA = {
+    "CLIENT_ID": env("BONGA_CLIENT_ID", ""),
+    "KEY": env("BONGA_KEY", ""),
+    "SECRET": env("BONGA_SECRET", ""),
+    "SERVICE_ID": env("BONGA_SERVICE_ID", "") or "1",
+    "SEND_URL": env("BONGA_SEND_URL", "") or "https://app.bongasms.co.ke/api/send-sms-v1",
+    "DELIVERY_URL": env("BONGA_DELIVERY_URL", "") or "https://app.bongasms.co.ke/api/fetch-delivery",
 }
 
 
@@ -253,6 +269,7 @@ UNFOLD = {
             {"title": "Sales", "separator": True, "items": [
                 _nav("Payments", "payments", "admin:payments_payment_changelist"),
                 _nav("M-Pesa callbacks", "receipt_long", "admin:payments_mpesacallback_changelist"),
+                _nav("SMS messages", "sms", "admin:payments_smsmessage_changelist"),
                 _nav("Plans", "sell", "admin:plans_plan_changelist"),
             ]},
             {"title": "Customers", "separator": True, "items": [

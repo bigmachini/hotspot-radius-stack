@@ -1,14 +1,15 @@
 import logging
 from datetime import timedelta
 
+import requests
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
 from . import daraja
-from .models import Payment
+from .models import Payment, SmsMessage
 from .services import apply_result
-from .sms import send_sms
+from .sms import SmsError, delivery_outcome, fetch_delivery, never_connected, send_sms
 
 log = logging.getLogger(__name__)
 
@@ -37,13 +38,58 @@ def reconcile_pending_payments():
         apply_result(p, code, data.get("ResultDesc", ""), {"Amount": p.amount} if str(code).strip() == "0" else None)
 
 
-@shared_task
-def send_receipt_sms(subscription_id: int):
+# acks_late off: if the worker dies mid-send, a lost SMS is better than a second paid one.
+@shared_task(bind=True, acks_late=False, max_retries=3)
+def send_receipt_sms(self, subscription_id: int, sms_id: int | None = None):
+    """sms_id is the SmsMessage log row, if any (none while SMS is switched off)."""
     from apps.customers.models import Subscription
 
     sub = Subscription.objects.select_related("customer", "plan", "payment").get(pk=subscription_id)
     receipt = sub.payment.mpesa_receipt if sub.payment else ""
-    send_sms(sub.customer.phone, receipt_text(sub, receipt))
+    row = SmsMessage.objects.filter(pk=sms_id)
+    try:
+        result = send_sms(sub.customer.phone, receipt_text(sub, receipt))
+    except requests.RequestException as exc:
+        # The exception's type only: its text can carry request details.
+        name = type(exc).__name__
+        if never_connected(exc) and self.request.retries < self.max_retries:
+            row.update(error=f"Could not connect ({name}), trying again", updated_at=timezone.now())
+            raise self.retry(exc=exc, countdown=30 * 2 ** self.request.retries)
+        # After e.g. a read timeout the SMS may have gone out, so it isn't sent again.
+        unsure = "" if never_connected(exc) else "; it may still have been sent"
+        log.error("Receipt SMS for subscription %s failed: %s", subscription_id, name)
+        row.update(status=SmsMessage.Status.FAILED, error=f"{name}{unsure}", updated_at=timezone.now())
+        return
+    if not result.ok and settings.SMS["PROVIDER"]:
+        log.error("Receipt SMS for subscription %s refused: %s", subscription_id, result.error)
+    row.update(status=SmsMessage.Status.SENT if result.ok else SmsMessage.Status.FAILED,
+               unique_id=result.unique_id[:100], error=result.error[:255], updated_at=timezone.now())
+
+
+@shared_task
+def fetch_sms_delivery():
+    """Ask BongaSMS what became of the last day's messages that have no final result yet."""
+    if settings.SMS["PROVIDER"] != "bongasms":
+        return
+    # Longest unchecked first, so a backlog can't starve the rest.
+    waiting = (SmsMessage.objects.filter(status=SmsMessage.Status.SENT,
+                                         created_at__gte=timezone.now() - timedelta(hours=24))
+               .exclude(unique_id="").order_by("updated_at")[:50])
+    for sms in waiting:
+        try:
+            status, desc = fetch_delivery(sms.unique_id)
+        except requests.RequestException as exc:
+            log.warning("SMS delivery reports unavailable: %s", type(exc).__name__)  # the URL has the API key
+            return
+        except SmsError as exc:
+            log.warning("No delivery report for SMS %s: %s", sms.pk, exc)
+            sms.save(update_fields=["updated_at"])
+            continue
+        sms.delivery_status, sms.delivery_status_desc = status[:50], desc[:255]
+        outcome = delivery_outcome(status)
+        if outcome is not None:
+            sms.status = SmsMessage.Status.DELIVERED if outcome else SmsMessage.Status.UNDELIVERED
+        sms.save(update_fields=["delivery_status", "delivery_status_desc", "status", "updated_at"])
 
 
 def receipt_text(sub, receipt: str = "") -> str:

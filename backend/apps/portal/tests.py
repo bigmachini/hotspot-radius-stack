@@ -182,9 +182,11 @@ class ReceiptTextTests(TestCase):
     def test_no_provider_sends_nothing(self):
         from apps.payments.sms import send_sms
         with override_settings(SMS={"PROVIDER": "", "USERNAME": "", "API_KEY": "", "SENDER_ID": ""}), \
-                mock.patch("apps.payments.sms.requests.post") as post:
-            self.assertFalse(send_sms("254700000001", "hi"))
+                mock.patch("apps.payments.sms.requests.post") as post, \
+                self.assertLogs("apps.payments.sms", "INFO") as logs:
+            self.assertFalse(send_sms("254700000001", "PIN 4821").ok)
         post.assert_not_called()
+        self.assertNotIn("4821", "".join(logs.output))  # PINs stay out of the logs
 
 
 class HeaderPillTests(TestCase):

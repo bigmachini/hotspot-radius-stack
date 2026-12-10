@@ -1,7 +1,7 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin, TabularInline
 
-from .models import MpesaCallback, Payment
+from .models import MpesaCallback, Payment, SmsMessage
 
 
 class CallbackInline(TabularInline):
@@ -30,3 +30,22 @@ class MpesaCallbackAdmin(ModelAdmin):
     list_display = ("received_at", "checkout_request_id", "payment", "remote_addr")
     search_fields = ("checkout_request_id",)
     readonly_fields = ("payment", "checkout_request_id", "body", "remote_addr", "received_at")
+
+
+@admin.register(SmsMessage)
+class SmsMessageAdmin(ModelAdmin):
+    """Read-only log."""
+    list_display = ("created_at", "phone", "template", "status", "delivery_status", "error")
+    list_filter = ("status", "template")
+    search_fields = ("phone", "unique_id")
+    date_hierarchy = "created_at"
+    list_select_related = ("subscription",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

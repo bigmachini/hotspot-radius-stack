@@ -2,12 +2,14 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import transaction
 
+from apps.customers.models import Subscription
 from apps.customers.services import activate_from_payment
 
 from . import daraja
-from .models import Payment
+from .models import Payment, SmsMessage
 
 log = logging.getLogger(__name__)
 
@@ -94,7 +96,11 @@ def _queue_receipt(subscription_id: int) -> None:
     from .tasks import send_receipt_sms
 
     try:
-        send_receipt_sms.delay(subscription_id)
+        sms = None
+        if settings.SMS["PROVIDER"]:
+            sms = SmsMessage.objects.create(subscription_id=subscription_id, template="receipt",
+                                            phone=Subscription.objects.get(pk=subscription_id).customer.phone)
+        send_receipt_sms.delay(subscription_id, sms.pk if sms else None)
     except Exception:  # never let SMS problems affect payment processing
         log.exception("Could not queue SMS receipt for subscription %s", subscription_id)
 

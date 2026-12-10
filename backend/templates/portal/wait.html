@@ -37,7 +37,7 @@
     set("username", d.username);
     set("pin", d.pin);
     if (d.expires) set("expires", "Valid until " + new Date(d.expires).toLocaleString());
-    set("sms", d.sms ? "We've also sent the PIN to your phone by SMS." : "");
+    set("sms", d.sms ? "We're sending your PIN by SMS." : "");
     try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.username, pin: d.pin})); } catch (e) {}
 
     document.getElementById("copy").onclick = async (ev) => {
