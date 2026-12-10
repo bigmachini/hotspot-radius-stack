@@ -13,3 +13,8 @@ def normalize_msisdn(raw: str) -> str | None:
         if m:
             return fmt.format(m.group(1))
     return None
+
+
+def local_format(msisdn: str) -> str:
+    """254712345678 -> 0712345678, the way customers write it. Anything else is returned as it is."""
+    return f"0{msisdn[3:]}" if re.fullmatch(r"254\d{9}", msisdn) else msisdn

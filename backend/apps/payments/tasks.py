@@ -1,4 +1,6 @@
 import logging
+import re
+import unicodedata
 from datetime import timedelta
 
 import requests
@@ -6,12 +8,16 @@ from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
+from apps.customers.phone import local_format
+
 from . import daraja
 from .models import Payment, SmsMessage
 from .services import apply_result
 from .sms import SmsError, delivery_outcome, fetch_delivery, never_connected, send_sms
 
 log = logging.getLogger(__name__)
+
+SMS_MAX_CHARS = 130  # one SMS holds 160
 
 
 @shared_task
@@ -92,8 +98,30 @@ def fetch_sms_delivery():
         sms.save(update_fields=["delivery_status", "delivery_status_desc", "status", "updated_at"])
 
 
+def _sms_plain(text: str) -> str:
+    """Only characters that take one place in an SMS.
+
+    One character outside the GSM-7 alphabet (an emoji, a curly quote, a backtick) cuts the
+    one-SMS limit from 160 to 70, and the brackets and symbols removed below count double.
+    """
+    text = text.translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014", "''\"\"--"))
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[`^{}\\\[\]~|]", " ", text).split())
+
+
 def receipt_text(sub, receipt: str = "") -> str:
-    paid = f"Paid {receipt}. " if receipt else "Paid. "
-    return (f"{paid}WiFi {sub.plan.name} active until {timezone.localtime(sub.expires_at):%d %b %H:%M}. "
-            f"Phone {sub.radius_username} PIN {sub.radius_password}. "
-            f"Balance and top up: {settings.PORTAL_URL}/me/")
+    """At most SMS_MAX_CHARS, so each receipt is billed as one SMS."""
+    plan = _sms_plain(sub.plan.name)
+    link = f"{settings.PORTAL_URL.split('://')[-1]}/me"
+
+    def text(plan: str, end: str) -> str:
+        return (f"Kredoh WiFi: {plan} active until {timezone.localtime(sub.expires_at):%d %b %H:%M}. "
+                f"Login: {local_format(sub.radius_username)}, PIN {sub.radius_password}. {end}")
+
+    # Too long: leave out the reference (M-Pesa texts it too), then "Top up", then shorten the plan name.
+    top_up = f"Top up: {link}/"
+    for end in ([f"Ref {receipt}. {top_up}"] if receipt else []) + [top_up, link]:
+        message = text(plan, end)
+        if len(message) <= SMS_MAX_CHARS:
+            return message
+    return text(plan[:max(SMS_MAX_CHARS - len(text("", link)), 0)].rstrip(), link)

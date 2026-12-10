@@ -165,19 +165,43 @@ class CustomerStatusTests(TestCase):
 
 
 class ReceiptTextTests(TestCase):
-    @override_settings(PORTAL_URL="https://wifi.kredoh.com")
-    def test_receipt_has_package_expiry_pin_and_link(self):
+    def text(self, plan_name, receipt="TLK1ABC234"):
+        from datetime import datetime
+
         from apps.payments.tasks import receipt_text
-        with mock.patch("apps.plans.signals.sync_plan_group"):
-            plan = Plan.objects.create(name="7 Days", slug="t7", price_kes=250, duration_minutes=60)
-        sub = Subscription.objects.create(customer=Customer.objects.create(phone="254700000001"), plan=plan,
-                                          radius_password="654321", expires_at=timezone.now() + timedelta(days=7))
-        text = receipt_text(sub, "TLK1ABC")
-        self.assertIn("Paid TLK1ABC", text)
-        self.assertIn("7 Days", text)
-        self.assertIn("PIN 654321", text)
-        self.assertIn("https://wifi.kredoh.com/me/", text)
-        self.assertLessEqual(len(text), 160 * 2)
+        plan = Plan(name=plan_name, slug="t7", price_kes=250, duration_minutes=60)
+        sub = Subscription(customer=Customer(phone="254711234567"), plan=plan, radius_password="4821",
+                           expires_at=timezone.make_aware(datetime(2026, 12, 10, 14, 30)))
+        with override_settings(PORTAL_URL="https://wifi.kredoh.com"):
+            text = receipt_text(sub, receipt)
+        self.assertLessEqual(len(text), 130)
+        self.assertTrue(text.isascii())
+        return text
+
+    def test_receipt_wording(self):
+        self.assertEqual(self.text("3 Hours"),
+                         "Kredoh WiFi: 3 Hours active until 10 Dec 14:30. Login: 0711234567, PIN 4821. "
+                         "Ref TLK1ABC234. Top up: wifi.kredoh.com/me/")
+        self.assertEqual(self.text("3 Hours", receipt=""),
+                         "Kredoh WiFi: 3 Hours active until 10 Dec 14:30. Login: 0711234567, PIN 4821. "
+                         "Top up: wifi.kredoh.com/me/")
+
+    def test_receipt_always_fits_one_sms(self):
+        for name in ("Weekend Family Bundle 48h", "X" * 60, "Caf\u00e9 \U0001f389 \u2013 [Special]`"):
+            for receipt in ("TLK1ABC234", "R" * 20, ""):
+                with self.subTest(name=name, receipt=receipt):
+                    text = self.text(name, receipt)
+                    self.assertIn("Login: 0711234567, PIN 4821.", text)
+                    self.assertIn("wifi.kredoh.com/me", text)
+
+    def test_long_receipt_is_shortened_in_order(self):
+        end = " active until 10 Dec 14:30. Login: 0711234567, PIN 4821. "
+        self.assertEqual(self.text("N" * 30), f"Kredoh WiFi: {'N' * 30}{end}Top up: wifi.kredoh.com/me/")
+        self.assertEqual(self.text("N" * 40), f"Kredoh WiFi: {'N' * 40}{end}wifi.kredoh.com/me")
+        self.assertEqual(self.text("N" * 60), f"Kredoh WiFi: {'N' * 42}{end}wifi.kredoh.com/me")
+
+    def test_plan_name_keeps_to_plain_sms_characters(self):
+        self.assertIn("WiFi: Cafe - Special active", self.text("Caf\u00e9 \U0001f389 \u2013 [Special]`"))
 
     def test_no_provider_sends_nothing(self):
         from apps.payments.sms import send_sms
