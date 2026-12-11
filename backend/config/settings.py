@@ -158,6 +158,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.payments.tasks.fetch_sms_delivery",
         "schedule": 300.0,
     },
+    "fill-recent-routers": {
+        "task": "apps.routers.tasks.fill_recent_routers",
+        "schedule": 300.0,
+    },
     "end-expired-free-access": {
         "task": "apps.ads.tasks.end_expired_free_access",
         "schedule": 60.0,

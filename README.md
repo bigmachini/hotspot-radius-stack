@@ -111,7 +111,7 @@ FreeRADIUS also refuses logins after `Expiration` and caps `Session-Timeout` to 
 On a fresh database, migrations add three starter packages: **1 Hour (KES 10, 2M/5M)**, **24 Hours (KES 50, 3M/8M)** and **7 Days (KES 250, 3M/10M)**. Edit prices, speeds and names in **Admin → Plans**, or untick *Is active* to hide one. With no active plans, the portal shows "No packages available".
 
 **First setup in the admin:**
-1. **Routers**: add each site. `Name` must equal the router's `/system identity`, and `Tunnel IP` its WireGuard address.
+1. **Routers**: add each site. `Name` must equal the router's `/system identity` (capitals don't matter), and `Tunnel IP` its WireGuard address. If the name didn't match when a customer paid, the router is filled in from the tunnel IP within 5 minutes of them getting online. For older purchases: `docker compose exec backend python manage.py fill_routers` (`--dry-run` to look first).
 2. **Plans**: add your packages. Speed is upload/download, e.g. `2M/5M`.
 3. Test with the Daraja sandbox (`MPESA_ENV=sandbox`, shortcode `174379` and the sandbox passkey from the Daraja portal), then switch to production credentials.
 

@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.portal.views import SESSION_KEY, _remember_router_params, _router_login_url
-from apps.routers.models import Router
+from apps.routers.services import router_by_identity
 
 from . import services
 from .forms import PollForm
@@ -38,8 +38,7 @@ REJECT_MESSAGES = {
 
 
 def _router(hs):
-    name = hs.get("router")
-    return Router.objects.filter(name=name, is_active=True).first() if name else None
+    return router_by_identity(hs.get("router"))
 
 
 def _reject(request, code):

@@ -22,7 +22,7 @@ from apps.payments.daraja import DarajaError
 from apps.payments.models import Payment
 from apps.payments.services import start_payment
 from apps.plans.models import Plan
-from apps.routers.models import Router
+from apps.routers.services import router_by_identity
 
 from . import customer as me_cookie
 from .forms import BuyForm, ReloginForm
@@ -94,10 +94,9 @@ def buy(request):
         messages.error(request, "We've just sent an M-Pesa prompt to that number. Check your phone, "
                                 "or try again in a minute.")
         return redirect("portal-index")
-    router = Router.objects.filter(name=hs.get("router"), is_active=True).first() if hs.get("router") else None
     try:
         payment = start_payment(phone=phone, plan=form.cleaned_data["plan"],
-                                router=router, mac_address=hs.get("mac", "")[:17])
+                                router=router_by_identity(hs.get("router")), mac_address=hs.get("mac", "")[:17])
     except DarajaError as exc:
         cache.delete(f"stk-lock:{phone}")  # nothing was sent, so let them retry straight away
         log.warning("STK push failed: %s", exc)
