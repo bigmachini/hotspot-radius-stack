@@ -1,9 +1,11 @@
 from datetime import timedelta
+from io import StringIO
 from unittest import mock
 
 import requests
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -81,10 +83,35 @@ class BongaSmsTests(TestCase):
         self.assertEqual(post.call_count, 1)
 
     def test_reply_that_is_not_json_is_a_failure(self):
-        bad = mock.Mock(status_code=502, json=mock.Mock(side_effect=ValueError))
+        bad = mock.Mock(status_code=502, text="<h1>Bad\n gateway</h1>", json=mock.Mock(side_effect=ValueError))
         with mock.patch(POST, return_value=bad):
             self.send()
-        self.assertEqual((self.sms.status, self.sms.error), ("failed", "Unexpected reply (HTTP 502)"))
+        self.assertEqual((self.sms.status, self.sms.error), ("failed", "Unexpected reply (HTTP 502): <h1>Bad gateway</h1>"))
+
+    def test_server_error_reason_is_kept_without_private_details(self):
+        crash = {"name": "Internal Server Error", "message": f"bad row k-test s-test Login: 0712, PIN {PIN}.",
+                 "code": 0, "status": 500}
+        with mock.patch(POST, return_value=reply(crash, 500)):
+            self.send()  # also checks that no key or PIN is logged or stored
+        self.assertEqual(self.sms.error, "500: Internal Server Error / bad row *** *** Login: 0712, PIN ****.")
+        with mock.patch(POST, return_value=reply({"status": 500}, 500)):
+            self.send()
+        self.assertEqual(self.sms.error, "500: no reason given")
+
+    def test_send_test_sms_command(self):
+        ok, bad = reply({"status": 222, "unique_id": "t1"}), reply({"status": 666, "status_message": "bad service"})
+        with mock.patch(POST, side_effect=[ok, bad, requests.ReadTimeout()]) as post:
+            out = StringIO()
+            call_command("send_test_sms", "0711234567", "--service-id", "42", stdout=out)
+            fields = {k: v for k, (_, v) in post.call_args.kwargs["files"].items()}
+            self.assertEqual((fields["MSISDN"], fields["serviceID"]), ("254711234567", "42"))
+            self.assertIn("service ID 42", out.getvalue())
+            self.assertIn("Accepted (message ID t1)", out.getvalue())
+            for error in ("666: bad service", "ReadTimeout"):
+                with self.assertRaisesMessage(CommandError, error):
+                    call_command("send_test_sms", "0711234567", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("send_test_sms", "12345")
 
     def test_retries_when_it_never_connected(self):
         ok = reply({"status": 222, "unique_id": "b"})

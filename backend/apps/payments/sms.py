@@ -63,6 +63,14 @@ def send_sms(phone: str, message: str) -> SendResult:
     return SendResult(False, error=f"Unknown SMS_PROVIDER {cfg['PROVIDER']}")
 
 
+def _safe(text: str) -> str:
+    """A provider's error text without our keys or a PIN, in case it quotes the request."""
+    for private in (settings.BONGA["KEY"], settings.BONGA["SECRET"]):
+        if private:
+            text = text.replace(private, "***")
+    return re.sub(r"(PIN\W{0,3})\d{4,6}", r"\1****", " ".join(text.split()))[:200]
+
+
 def _bonga_reply(r) -> dict:
     """The reply as a dict if its status is 222, else SmsError."""
     try:
@@ -70,9 +78,12 @@ def _bonga_reply(r) -> dict:
     except ValueError:
         body = None
     if not isinstance(body, dict):
-        raise SmsError(f"Unexpected reply (HTTP {r.status_code})")
+        raise SmsError(f"Unexpected reply (HTTP {r.status_code}): {_safe(r.text) or 'empty'}")
     if str(body.get("status")).strip() != BONGA_OK:
-        raise SmsError(f"{body.get('status')}: {body.get('status_message') or body.get('status_description') or ''}")
+        # Their own errors use status_message. When their server crashes it's name, message and code instead.
+        reason = (body.get("status_message") or body.get("status_description")
+                  or " / ".join(str(body[k]) for k in ("name", "message", "code") if body.get(k)))
+        raise SmsError(f"{body.get('status')}: {_safe(str(reason)) or 'no reason given'}")
     return body
 
 
@@ -87,7 +98,7 @@ def _send_bonga(phone: str, message: str) -> SendResult:
     # (None, value) makes requests send plain multipart/form-data fields, as their docs ask.
     # A redirect would turn the POST into a GET, so don't follow one.
     r = requests.post(cfg["SEND_URL"], files={k: (None, v) for k, v in fields.items()},
-                      timeout=15, allow_redirects=False)
+                      timeout=(10, 30), allow_redirects=False)  # their server can take over 15 s
     try:
         body = _bonga_reply(r)
     except SmsError as exc:
