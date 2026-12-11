@@ -25,11 +25,14 @@ def expiration_value(dt: datetime) -> str:
 
 @transaction.atomic
 def sync_plan_group(plan) -> None:
-    """Mirror a Plan into radgroupreply (speed and per-session data limit)."""
+    """Mirror a Plan into radgroupreply (speed, devices and per-session data limit)."""
     group = plan.radius_group
     RadGroupReply.objects.filter(groupname=group).delete()
     rows = [
         ("Acct-Interim-Interval", str(settings.RADIUS_INTERIM_INTERVAL)),
+        # Devices online at once per login. MikroTik's hotspot uses it instead of the user
+        # profile's shared-users, and counts per router, not across sites.
+        ("Port-Limit", str(plan.devices)),
     ]
     if plan.rate_limit:
         rows.append(("Mikrotik-Rate-Limit", plan.rate_limit))
@@ -47,7 +50,7 @@ def sync_plan_group(plan) -> None:
 def provision_user(username: str, password: str, group: str, expires_at: datetime) -> None:
     """Create or replace the RADIUS login for a paid subscription.
 
-    Devices per login are limited on the router (hotspot user profile shared-users).
+    Devices per login are limited by the group's Port-Limit (see sync_plan_group).
     """
     RadCheck.objects.filter(username=username).delete()
     RadReply.objects.filter(username=username).delete()

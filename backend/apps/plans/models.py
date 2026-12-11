@@ -25,8 +25,8 @@ class Plan(models.Model):
         help_text="upload/download as MikroTik sees it, e.g. 2M/5M")
     devices = models.PositiveSmallIntegerField(
         default=1, validators=[MinValueValidator(1)],
-        help_text="Devices shown on the login page. The router's hotspot user profile (shared-users) "
-                  "must allow at least this many.")
+        help_text="Devices that can be online with one login at the same time, on each router. "
+                  "Applies from the customer's next login.")
     is_popular = models.BooleanField(default=False, help_text="Tag as 'Most popular' on the login page")
     is_active = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=0)

@@ -112,7 +112,7 @@ On a fresh database, migrations add three starter packages: **1 Hour (KES 10, 2M
 
 **First setup in the admin:**
 1. **Routers**: add each site. `Name` must equal the router's `/system identity` (capitals don't matter), and `Tunnel IP` its WireGuard address. If the name didn't match when a customer paid, the router is filled in from the tunnel IP within 5 minutes of them getting online. For older purchases: `docker compose exec backend python manage.py fill_routers` (`--dry-run` to look first).
-2. **Plans**: add your packages. Speed is upload/download, e.g. `2M/5M`.
+2. **Plans**: add your packages. Speed is upload/download, e.g. `2M/5M`. *Devices* is how many can be online with one login at the same time; each router counts its own.
 3. Test with the Daraja sandbox (`MPESA_ENV=sandbox`, shortcode `174379` and the sandbox passkey from the Daraja portal), then switch to production credentials.
 
 **Before going live**, check `apps/payments/daraja.py` against the current Daraja docs, and set `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline` plus `MPESA_PARTY_B` if you use a till rather than a paybill. SMS receipts are off until you set `SMS_PROVIDER` (`bongasms` or `africastalking`) and its keys in `.env`. The admin's SMS messages page shows what was sent and, with BongaSMS, delivered. It shows each message with the customer's PIN, so only give staff its "view" permission if they may see PINs. To check the settings with one real SMS: `docker compose exec backend python manage.py send_test_sms 0712345678` (`--service-id N` tries another BongaSMS service ID).
@@ -237,7 +237,7 @@ Replace everything in `< >` with the values from the wg-easy client file (sectio
 # http-pap is needed: the portal logs the customer in by sending them to /login?username=..&password=..
 /ip hotspot profile set [find name=hsprof1] use-radius=yes radius-accounting=yes \
     radius-interim-update=5m login-by=http-pap,http-chap
-# One device per package at a time
+# One device per login, for logins without a package limit (packages send their own: Admin > Plans > Devices)
 /ip hotspot user profile set [find name=default] shared-users=1
 # The portal matches the router by this name (Router "Name" in the Django admin)
 /system identity set name=Shop1
@@ -251,7 +251,7 @@ Replace everything in `< >` with the values from the wg-easy client file (sectio
 # The router has no hotspot yet (checked 2026-12-05). Run this after creating it with /ip hotspot setup.
 ```
 
-Then upload `mikrotik/hotspot/login.html`, `alogin.html` and `status.html` to the router's `hotspot/` folder (Winbox **Files**, drag and drop), replacing the default one. It already points to `https://wifi.kredoh.com`. It sends customers to the portal with the router's login link, their MAC and IP.
+Then upload `mikrotik/hotspot/login.html`, `alogin.html` and `status.html` to the router's `hotspot/` folder (Winbox **Files**, drag and drop), replacing the default one. It already points to `https://wifi.kredoh.com`. It sends customers to the portal with the router's login link, their MAC and IP, and the error if the router refused a login, so the portal can explain it (for example, the package is in use on another phone).
 
 Check it: `/interface wireguard peers print` should show a recent `last-handshake`, `/ping <WG_HOST_IP>` should answer, and `/radius monitor 0` shows requests and accepts.
 

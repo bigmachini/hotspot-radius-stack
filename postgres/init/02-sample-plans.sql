@@ -11,8 +11,8 @@ INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES
   ('plan_7day', 'Mikrotik-Rate-Limit', ':=', '3M/10M'),
   ('plan_7day', 'Acct-Interim-Interval', ':=', '300');
 
--- One device per voucher/login at a time (enforced by MikroTik via Simultaneous-Use only if
--- you enable the "session" section; the hotspot user profile shared-users=1 is simpler).
+-- Devices per login: Django adds a Port-Limit row to each plan's group (Plan.devices), which
+-- MikroTik uses instead of the hotspot user profile's shared-users.
 
 -- Example of what the backend writes after a successful M-Pesa payment (do NOT keep as-is):
 -- INSERT INTO radcheck (username, attribute, op, value) VALUES

@@ -512,3 +512,34 @@ class PhoneFormatTests(TestCase):
         status = self.client.get(f"/status/{payment.pk}/").json()
         self.assertEqual((status["phone"], status["username"]), ("0711 234 567", "254711234567"))
         self.assertIn("username=254711234567", status["login_url"])  # the WiFi login still needs 254
+
+
+@override_settings(HOTSPOT_LOGIN_URL="http://login.kredoh.com/login")
+class RefusedLoginTests(TestCase):
+    def page(self, error):
+        resp = self.client.get("/", {"link_login": "http://10.10.0.1/login", "mac": "AA:BB:CC:DD:EE:FF",
+                                     "router": "shop1", "login_error": error})
+        return resp, [str(m) for m in resp.context["messages"]]
+
+    def test_second_phone_is_told_to_log_out_the_first(self):
+        resp, shown = self.page("no more sessions are allowed for user 254712345678")
+        self.assertEqual(len(shown), 1)
+        self.assertIn("already in use on another phone. Log out there first", shown[0])
+        self.assertIn("http://login.kredoh.com/status", shown[0])
+        html = resp.content.decode()
+        self.assertLess(html.index("already in use on another phone"), html.index('id="buy"'))  # above the packages
+        self.assertEqual(self.client.session["hotspot"]["link_login"], "http://10.10.0.1/login")
+
+    def test_other_errors(self):
+        for error, text in (("invalid username or password", "didn't accept that phone number and PIN"),
+                            ("RADIUS server is not responding", "isn't answering"),
+                            ("$(error-orig-esc)", "Please try again")):
+            with self.subTest(error=error):
+                self.assertIn(text, self.page(error)[1][0])
+
+    def test_text_from_the_url_is_never_shown(self):
+        resp, _ = self.page("<b>Send money to 0700000000</b>")
+        self.assertNotIn("Send money", resp.content.decode())
+
+    def test_no_message_without_an_error(self):
+        self.assertEqual(self.page("")[1], [])

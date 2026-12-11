@@ -1,11 +1,12 @@
 <!-- Upload to the router's hotspot folder (Files > hotspot/login.html), replacing the default.
-     Points to DOMAIN (wifi.kredoh.com). Add it to the hotspot walled garden. -->
+     Points to DOMAIN (wifi.kredoh.com). Add it to the hotspot walled garden.
+     After a refused login it also sends the error, so the portal can explain it (login_error). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kredoh WiFi</title>
-<meta http-equiv="refresh" content="0; url=https://wifi.kredoh.com/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">
+<meta http-equiv="refresh" content="0; url=https://wifi.kredoh.com/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)$(if error)&login_error=$(error-orig-esc)$(endif)">
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="-1">
 <style>body{font-family:system-ui,sans-serif;margin:0;color:#180C35;text-align:center}.strip{height:6px;background:linear-gradient(90deg,#7D4CF5,#9466FA)}img{height:46px;margin:24px auto 8px}a{color:#6534E0;font-weight:600}</style>
@@ -13,6 +14,6 @@
 <body><div class="strip"></div>
 <img src="logo.png" alt="Kredoh WiFi">
 $(if error)<p>$(error)</p>$(endif)
-<p>Redirecting to the payment page… <a href="https://wifi.kredoh.com/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)">Continue</a></p>
+<p>Redirecting to the payment page… <a href="https://wifi.kredoh.com/?link_login=$(link-login-only-esc)&dst=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip)&router=$(identity)$(if error)&login_error=$(error-orig-esc)$(endif)">Continue</a></p>
 </body>
 </html>

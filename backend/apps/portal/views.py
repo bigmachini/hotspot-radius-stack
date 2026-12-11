@@ -69,7 +69,31 @@ def _render_index(request, hs, form=None):
     return render(request, "portal/index.html", context)
 
 
+def _login_refused_message(error: str) -> str:
+    """What to tell a customer whose login the router refused.
+
+    `error` is the router's own text, sent by mikrotik/hotspot/login.html. Anyone can put
+    anything in a URL, so it only picks one of our messages and is never shown itself.
+    """
+    error = error.lower()
+    if "more sessions" in error:  # "no more sessions are allowed for user ..."
+        status_url = settings.HOTSPOT_LOGIN_URL.removesuffix("/login") + "/status"
+        return (f"This package is already in use on another phone. Log out there first: on that phone, open "
+                f"{status_url} and tap \"Log out this device\". Then log in again here. "
+                f"You don't need to pay again.")
+    if "invalid" in error or "password" in error:
+        return ("The WiFi didn't accept that phone number and PIN. Check the PIN from your payment or SMS. "
+                "Your package may also have ended.")
+    if "not responding" in error or "timeout" in error:
+        return "The WiFi login isn't answering right now. Please try again in a minute."
+    return "The WiFi couldn't log you in. Please try again."
+
+
 def index(request):
+    error = request.GET.get("login_error", "").strip()
+    if error:
+        log.info("Login refused by router %r: %r", request.GET.get("router", "")[:80], error[:150])
+        messages.error(request, _login_refused_message(error))
     return _render_index(request, _remember_router_params(request))
 
 
