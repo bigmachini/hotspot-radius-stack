@@ -95,9 +95,9 @@ def _send_bonga(phone: str, message: str) -> SendResult:
         return SendResult(False, error="BONGA_SEND_URL must be https")
     fields = {"apiClientID": cfg["CLIENT_ID"], "key": cfg["KEY"], "secret": cfg["SECRET"],
               "txtMessage": message, "MSISDN": phone, "serviceID": cfg["SERVICE_ID"]}
-    # (None, value) makes requests send plain multipart/form-data fields, as their docs ask.
+    # URL-encoded, as in Kredoh's other apps, where it works (their docs say form-data).
     # A redirect would turn the POST into a GET, so don't follow one.
-    r = requests.post(cfg["SEND_URL"], files={k: (None, v) for k, v in fields.items()},
+    r = requests.post(cfg["SEND_URL"], data=fields,
                       timeout=(10, 30), allow_redirects=False)  # their server can take over 15 s
     try:
         body = _bonga_reply(r)

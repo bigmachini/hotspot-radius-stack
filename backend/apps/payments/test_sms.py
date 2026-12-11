@@ -57,17 +57,17 @@ class BongaSmsTests(TestCase):
             self.send()
         self.assertEqual((self.sms.status, self.sms.unique_id, self.sms.error), ("sent", "991", ""))
         self.assertEqual(post.call_args.args, ("https://bonga.test/send",))
-        fields = {k: v for k, (_, v) in post.call_args.kwargs["files"].items()}
+        fields = dict(post.call_args.kwargs["data"])
         self.assertIn(f"PIN {PIN}", fields.pop("txtMessage"))
         self.assertEqual(fields, {"apiClientID": "77", "key": "k-test", "secret": "s-test",
                                   "MSISDN": "254712345678", "serviceID": "1"})
 
-    def test_request_is_multipart_form_data(self):
+    def test_request_is_a_url_encoded_form(self):
         with mock.patch("requests.Session.send", return_value=reply({"status": "222", "unique_id": "a"})) as send:
             self.send()
         req = send.call_args.args[0]
-        self.assertTrue(req.headers["Content-Type"].startswith("multipart/form-data"))
-        self.assertIn(b'name="MSISDN"\r\n\r\n254712345678', req.body)
+        self.assertEqual(req.headers["Content-Type"], "application/x-www-form-urlencoded")
+        self.assertIn("MSISDN=254712345678&serviceID=1", req.body)
 
     def test_accepted_without_known_id_logs_field_names_only(self):
         with mock.patch(POST, return_value=reply({"status": "222", "ref": "zz-9"})):
@@ -103,7 +103,7 @@ class BongaSmsTests(TestCase):
         with mock.patch(POST, side_effect=[ok, bad, requests.ReadTimeout()]) as post:
             out = StringIO()
             call_command("send_test_sms", "0711234567", "--service-id", "42", stdout=out)
-            fields = {k: v for k, (_, v) in post.call_args.kwargs["files"].items()}
+            fields = dict(post.call_args.kwargs["data"])
             self.assertEqual((fields["MSISDN"], fields["serviceID"]), ("254711234567", "42"))
             self.assertIn("service ID 42", out.getvalue())
             self.assertIn("Accepted (message ID t1)", out.getvalue())
@@ -218,7 +218,7 @@ class BongaSmsTests(TestCase):
         self.client.force_login(User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only"))
         with mock.patch(POST, return_value=reply({"status": 222, "unique_id": "c"})) as post:
             send_receipt_sms.apply(args=[self.sub.pk])
-        sent = post.call_args.kwargs["files"]["txtMessage"][1]
+        sent = post.call_args.kwargs["data"]["txtMessage"]
         self.assertIn(f"PIN {PIN}. Ref TLKADM1", sent)
         for url in (reverse("admin:payments_smsmessage_changelist"),
                     reverse("admin:payments_smsmessage_change", args=[self.sms.pk])):
