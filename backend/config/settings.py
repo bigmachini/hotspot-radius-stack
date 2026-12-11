@@ -234,7 +234,10 @@ BONGA = {
     "KEY": env("BONGA_KEY", ""),
     "SECRET": env("BONGA_SECRET", ""),
     "SERVICE_ID": env("BONGA_SERVICE_ID", "") or "1",
-    "SEND_URL": env("BONGA_SEND_URL", "") or "https://app.bongasms.co.ke/api/send-sms-v1",
+    # BongaSMS's documented address. It's plain http, so our key, secret and the customer's PIN
+    # travel unencrypted. Their https one, https://app.bongasms.co.ke/api/send-sms-v1, returned
+    # 500 for every message in December 2026: switch back with BONGA_SEND_URL once it works.
+    "SEND_URL": env("BONGA_SEND_URL", "") or "http://167.172.14.50:4002/v1/send-sms",
     "DELIVERY_URL": env("BONGA_DELIVERY_URL", "") or "https://app.bongasms.co.ke/api/fetch-delivery",
 }
 

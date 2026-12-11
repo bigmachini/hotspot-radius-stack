@@ -134,13 +134,19 @@ class BongaSmsTests(TestCase):
                 self.assertEqual(self.sms.status, "failed")
                 self.assertIn("may still have been sent", self.sms.error)
 
-    def test_plain_http_or_missing_keys_send_nothing(self):
-        for change in ({"SEND_URL": "http://bonga.test/send"}, {"SECRET": ""}):
-            with self.subTest(change=change), override_settings(BONGA={**BONGA, **change}), \
-                    mock.patch(POST) as post:
-                self.send()
-                post.assert_not_called()
-                self.assertEqual(self.sms.status, "failed")
+    def test_missing_keys_send_nothing(self):
+        with override_settings(BONGA={**BONGA, "SECRET": ""}), mock.patch(POST) as post:
+            self.send()
+        post.assert_not_called()
+        self.assertEqual(self.sms.status, "failed")
+
+    def test_plain_http_send_address_is_allowed(self):
+        url = "http://bonga.test/v1/send-sms"
+        with override_settings(BONGA={**BONGA, "SEND_URL": url}), \
+                mock.patch(POST, return_value=reply({"status": 222, "unique_id": "h1"})) as post:
+            self.send()
+        self.assertEqual(post.call_args.args, (url,))
+        self.assertEqual(self.sms.status, "sent")
 
     def test_queueing_logs_a_row_only_when_sms_is_on(self):
         SmsMessage.objects.all().delete()

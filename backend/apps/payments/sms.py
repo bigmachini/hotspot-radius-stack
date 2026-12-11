@@ -91,8 +91,6 @@ def _send_bonga(phone: str, message: str) -> SendResult:
     cfg = settings.BONGA
     if not (cfg["CLIENT_ID"] and cfg["KEY"] and cfg["SECRET"]):
         return SendResult(False, error="BONGA_CLIENT_ID, BONGA_KEY or BONGA_SECRET is not set")
-    if not cfg["SEND_URL"].startswith("https://"):  # it carries the API secret and the PIN
-        return SendResult(False, error="BONGA_SEND_URL must be https")
     fields = {"apiClientID": cfg["CLIENT_ID"], "key": cfg["KEY"], "secret": cfg["SECRET"],
               "txtMessage": message, "MSISDN": phone, "serviceID": cfg["SERVICE_ID"]}
     # URL-encoded, as in Kredoh's other apps, where it works (their docs say form-data).
