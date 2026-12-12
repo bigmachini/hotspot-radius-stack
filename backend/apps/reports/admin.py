@@ -13,13 +13,14 @@ from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationFo
 
 from apps.payments.models import Payment
 from apps.radius import coa
+from apps.routers.access import RouterScopedAdmin, scope
 from apps.routers.models import Router
 
 from .models import OnlineUser, SalesReport
 
 
 @admin.register(SalesReport)
-class SalesReportAdmin(ModelAdmin):
+class SalesReportAdmin(RouterScopedAdmin, ModelAdmin):
     change_list_template = "admin/reports/sales.html"
 
     def has_add_permission(self, request):
@@ -34,8 +35,8 @@ class SalesReportAdmin(ModelAdmin):
             days = 30
         request.GET = params
         since = timezone.now() - timedelta(days=days)
-        paid = Payment.objects.filter(status=Payment.Status.SUCCESS, created_at__gte=since)
-        routers = {r.pk: r.name for r in Router.objects.all()}
+        paid = scope(Payment.objects.filter(status=Payment.Status.SUCCESS, created_at__gte=since), request.user)
+        routers = {r.pk: r.name for r in scope(Router.objects.all(), request.user, "pk")}
         by_router = list(paid.values("router").annotate(revenue=Sum("amount"), count=Count("id"))
                          .order_by("-revenue"))
         for row in by_router:
@@ -63,7 +64,9 @@ class SalesReportAdmin(ModelAdmin):
 
 
 @admin.register(OnlineUser)
-class OnlineUserAdmin(ModelAdmin):
+class OnlineUserAdmin(RouterScopedAdmin, ModelAdmin):
+    router_lookup, router_value = "nasipaddress", "tunnel_ip"
+    manager_hidden_filters = ("nasipaddress",)  # it would list every router's IP
     list_display = ("username", "nasipaddress", "framedipaddress", "callingstationid",
                     "acctstarttime", "minutes", "mb_used")
     list_filter = ("nasipaddress",)

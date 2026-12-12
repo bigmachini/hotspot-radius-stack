@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 
+from apps.routers.access import RouterScopedAdmin
+
 from .models import MpesaCallback, Payment, SmsMessage
 
 
@@ -14,7 +16,7 @@ class CallbackInline(TabularInline):
 
 
 @admin.register(Payment)
-class PaymentAdmin(ModelAdmin):
+class PaymentAdmin(RouterScopedAdmin, ModelAdmin):
     list_display = ("created_at", "phone", "plan", "amount", "status", "mpesa_receipt", "router")
     list_filter = ("status", "plan", "router")
     search_fields = ("phone", "mpesa_receipt", "checkout_request_id")
@@ -34,7 +36,7 @@ class MpesaCallbackAdmin(ModelAdmin):
 
 
 @admin.register(SmsMessage)
-class SmsMessageAdmin(ModelAdmin):
+class SmsMessageAdmin(RouterScopedAdmin, ModelAdmin):
     """Read-only log. The message shows the customer's PIN, so staff can read it out when an SMS fails."""
     list_display = ("created_at", "phone", "status", "message", "error", "delivery_status")
     fields = ("created_at", "phone", "status", "message", "error", "delivery_status", "delivery_status_desc",
@@ -43,6 +45,7 @@ class SmsMessageAdmin(ModelAdmin):
     list_filter = ("status", "template")
     search_fields = ("phone", "unique_id")
     date_hierarchy = "created_at"
+    router_lookup = "subscription__router"
     list_select_related = ("subscription__customer", "subscription__plan", "subscription__payment")
 
     @admin.display(description="Message", empty_value="-")

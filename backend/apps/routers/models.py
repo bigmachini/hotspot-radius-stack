@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -19,6 +20,10 @@ class Router(models.Model):
     routeros_version = models.CharField(max_length=20, blank=True)
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True)
+    managers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, blank=True, related_name="managed_routers",
+        help_text="Staff who see this router's payments, customers and sessions in the admin (view only). "
+                  "Give them staff status and the \"Site manager\" group.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

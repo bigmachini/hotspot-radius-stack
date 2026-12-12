@@ -8,13 +8,14 @@ from django.utils import timezone
 
 from apps.customers.models import Subscription
 from apps.payments.models import Payment
+from apps.routers.access import scope
 
 
-def _online_count() -> int | None:
+def _online_count(user) -> int | None:
     from apps.radius.models import RadAcct
     try:
         with transaction.atomic():  # savepoint: a missing radacct table mustn't break the page
-            return RadAcct.objects.filter(acctstoptime__isnull=True).count()
+            return scope(RadAcct.objects.filter(acctstoptime__isnull=True), user, "nasipaddress", "tunnel_ip").count()
     except DatabaseError:
         return None
 
@@ -26,11 +27,12 @@ def _kes(n) -> str:
 def dashboard_callback(request, context):
     now = timezone.localtime()
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    paid = Payment.objects.filter(status=Payment.Status.SUCCESS)
+    user = request.user  # site managers: only their routers
+    paid = scope(Payment.objects.filter(status=Payment.Status.SUCCESS), user)
     today_paid = paid.filter(created_at__gte=today).aggregate(revenue=Sum("amount"), count=Count("id"))
     month = paid.filter(created_at__gte=now - timedelta(days=30))
-    online = _online_count()
-    active = Subscription.objects.filter(status=Subscription.Status.ACTIVE, expires_at__gt=now).count()
+    online = _online_count(user)
+    active = scope(Subscription.objects.filter(status=Subscription.Status.ACTIVE, expires_at__gt=now), user).count()
     by_plan = list(month.values("plan__name").annotate(revenue=Sum("amount"), count=Count("id"))
                    .order_by("-revenue"))
     month_total = sum(r["revenue"] or 0 for r in by_plan)

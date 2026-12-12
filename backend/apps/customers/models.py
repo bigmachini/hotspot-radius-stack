@@ -18,8 +18,8 @@ class Customer(models.Model):
     def radius_username(self) -> str:
         return self.phone
 
-    def active_subscription(self):
-        return self.subscriptions.filter(
+    def active_subscription(self, subscriptions=None):
+        return (self.subscriptions if subscriptions is None else subscriptions).filter(
             status=Subscription.Status.ACTIVE, expires_at__gt=timezone.now()
         ).order_by("-expires_at").first()
 
