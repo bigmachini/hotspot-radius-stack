@@ -36,7 +36,7 @@
     const set = (f, v) => document.querySelector(`[data-f="${f}"]`).textContent = v;
     set("phone", d.phone);
     set("pin", d.pin);
-    if (d.expires) set("expires", "Valid until " + new Date(d.expires).toLocaleString());
+    if (d.expires_text) set("expires", "Valid until " + d.expires_text);  // Nairobi time, not the phone's
     set("sms", d.sms ? "We're sending your PIN by SMS." : "");
     try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.phone, pin: d.pin})); } catch (e) {}
 

@@ -191,7 +191,7 @@ class AdView(models.Model):
                    models.Index(fields=["router", "status", "completed_at"])]
 
     def __str__(self):
-        return f"{self.campaign.title} · {self.status} · {self.started_at:%d %b %H:%M}"
+        return f"{self.campaign.title} · {self.status} · {timezone.localtime(self.started_at):%d %b %H:%M}"
 
 
 class PollTally(models.Model):

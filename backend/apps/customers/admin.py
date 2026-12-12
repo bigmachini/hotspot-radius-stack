@@ -1,4 +1,5 @@
 from django.contrib import admin, messages
+from django.utils import timezone
 from unfold.admin import ModelAdmin, TabularInline
 
 from .models import Customer, Subscription
@@ -23,7 +24,7 @@ class CustomerAdmin(ModelAdmin):
     @admin.display(description="Active plan")
     def current_plan(self, obj):
         sub = obj.active_subscription()
-        return f"{sub.plan.name} until {sub.expires_at:%d %b %H:%M}" if sub else "-"
+        return f"{sub.plan.name} until {timezone.localtime(sub.expires_at):%d %b %H:%M}" if sub else "-"
 
 
 @admin.register(Subscription)

@@ -149,7 +149,8 @@ def status(request, pk):
         sub = payment.subscription
         hs = request.session.get(SESSION_KEY, {})
         data.update(username=sub.radius_username, phone=display_format(sub.radius_username), pin=sub.radius_password,
-                    expires=sub.expires_at.isoformat(), sms=bool(settings.SMS.get("PROVIDER")),
+                    expires=sub.expires_at.isoformat(),
+                    expires_text=f"{timezone.localtime(sub.expires_at):%a %d %b, %H:%M}", sms=bool(settings.SMS.get("PROVIDER")),
                     login_url=_router_login_url(hs, sub.radius_username, sub.radius_password))
         response = JsonResponse(data)
         me_cookie.remember(request, response, sub.customer)  # recognise this browser from now on
