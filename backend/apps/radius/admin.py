@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.template.defaultfilters import filesizeformat
 from unfold.admin import ModelAdmin
 
 from .models import RadAcct, RadCheck, RadGroupReply, RadPostAuth, RadReply, RadUserGroup
@@ -39,18 +40,26 @@ class ReadOnlyAdmin(ModelAdmin):
         return False
 
 
+class TrafficColumns:
+    """Download and Upload, from the customer's side. The router reports them every interim
+    update (RADIUS_INTERIM_INTERVAL), so they can be a few minutes behind."""
+
+    @admin.display(description="Download", ordering="acctoutputoctets")
+    def download(self, obj):
+        return filesizeformat(obj.acctoutputoctets or 0)  # router's output = sent to the phone
+
+    @admin.display(description="Upload", ordering="acctinputoctets")
+    def upload(self, obj):
+        return filesizeformat(obj.acctinputoctets or 0)
+
 @admin.register(RadAcct)
-class RadAcctAdmin(ReadOnlyAdmin):
+class RadAcctAdmin(TrafficColumns, ReadOnlyAdmin):
     list_display = ("username", "nasipaddress", "framedipaddress", "callingstationid",
-                    "acctstarttime", "acctstoptime", "acctsessiontime", "mb_used",
+                    "acctstarttime", "acctstoptime", "acctsessiontime", "download", "upload",
                     "acctterminatecause")
     list_filter = ("nasipaddress", "acctterminatecause")
     search_fields = ("username", "callingstationid", "framedipaddress")
     date_hierarchy = "acctstarttime"
-
-    @admin.display(description="MB")
-    def mb_used(self, obj):
-        return round(obj.total_bytes / 1048576, 1)
 
 
 @admin.register(RadPostAuth)

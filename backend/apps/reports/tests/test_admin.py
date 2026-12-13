@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.customers.models import Customer
+from apps.radius.models import RadAcct
 from apps.payments.models import Payment
 from apps.plans.models import Plan
 
@@ -59,3 +60,20 @@ class AdminPagesTests(TestCase):
             resp = self.client.get(url + q)
             self.assertEqual(resp.status_code, 200, q)
         self.assertIn("KES 10", self.client.get(url + "?days=7").content.decode())
+
+    def test_online_now_shows_download_and_upload(self):
+        from django.utils import timezone
+        RadAcct.objects.create(acctsessionid="s1", acctuniqueid="u1", username="254712345678",
+                               nasipaddress="10.8.0.4", acctstarttime=timezone.now(),
+                               acctoutputoctets=1536 * 1024 * 1024, acctinputoctets=200 * 1024 * 1024)
+        RadAcct.objects.create(acctsessionid="s2", acctuniqueid="u2", username="254700000000",
+                               nasipaddress="10.8.0.4", acctstarttime=timezone.now())  # no report yet
+        for name in ("reports_onlineuser", "radius_radacct"):
+            with self.subTest(name):
+                html = self.client.get(reverse(f"admin:{name}_changelist")).content.decode()
+                self.assertIn("Download", html)
+                self.assertIn("Upload", html)
+                self.assertIn("1.5\xa0GB", html)  # download: the router's output to the phone
+                self.assertIn("200.0\xa0MB", html)
+                self.assertIn("0\xa0bytes", html)
+                self.assertEqual(self.client.get(reverse(f"admin:{name}_changelist") + "?o=6").status_code, 200)

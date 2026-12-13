@@ -13,6 +13,7 @@ from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationFo
 
 from apps.payments.models import Payment
 from apps.radius import coa
+from apps.radius.admin import TrafficColumns
 from apps.routers.access import RouterScopedAdmin, scope
 from apps.routers.models import Router
 
@@ -64,11 +65,11 @@ class SalesReportAdmin(RouterScopedAdmin, ModelAdmin):
 
 
 @admin.register(OnlineUser)
-class OnlineUserAdmin(RouterScopedAdmin, ModelAdmin):
+class OnlineUserAdmin(RouterScopedAdmin, TrafficColumns, ModelAdmin):
     router_lookup, router_value = "nasipaddress", "tunnel_ip"
     manager_hidden_filters = ("nasipaddress",)  # it would list every router's IP
     list_display = ("username", "nasipaddress", "framedipaddress", "callingstationid",
-                    "acctstarttime", "minutes", "mb_used")
+                    "acctstarttime", "minutes", "download", "upload")
     list_filter = ("nasipaddress",)
     search_fields = ("username", "callingstationid")
     actions = ["kick"]
@@ -89,9 +90,6 @@ class OnlineUserAdmin(RouterScopedAdmin, ModelAdmin):
     def minutes(self, obj):
         return (obj.acctsessiontime or 0) // 60
 
-    @admin.display(description="MB")
-    def mb_used(self, obj):
-        return round(obj.total_bytes / 1048576, 1)
 
     @admin.action(description="Disconnect selected sessions")
     def kick(self, request, queryset):
