@@ -180,6 +180,45 @@ Spend counts completed views that are not flagged. Budget is checked when a view
 
 Not tested: a real router (`http-pap` login with `Calling-Station-Id`, video playback on phones through the walled garden) and nginx serving `/media/`.
 
+### Router monitoring, alerts and reports
+
+Every 5 minutes the worker reads each active router over the VPN: whether it answers, processor, memory,
+uptime, phones logged in and not, link on the ports in *Watch ports* (default `ether2`, the outdoor access
+point), packet loss to 8.8.8.8 and the router's RADIUS counters. Results are in **Monitoring → Router checks**.
+
+Alerts (**Monitoring → Alerts**), each sent once when it starts and again when it clears:
+
+| Alert | When |
+|---|---|
+| Router offline | no answer for 10 minutes (critical, also by SMS if `ALERT_PHONES` is set) |
+| Router restarted | its uptime went down |
+| Port disconnected | a watched port without link on two checks running |
+| Processor overloaded | above 85% on three checks running (15 minutes) |
+| Internet losing packets | 20% or more on two checks running |
+| Login server not answering | 3 or more RADIUS timeouts in 5 minutes |
+| Many logins refused | 20 or more refused logins in 5 minutes |
+| Usage not reaching the server | phones online but no accounting from the router for 15 minutes |
+
+At 07:00 a report of the last 24 hours is saved in **Monitoring → Daily and weekly reports** and emailed,
+and on Mondays one of the last week with trends too. With `ANTHROPIC_API_KEY` set, Claude writes it from the
+totals (no phone numbers, PINs or MACs are sent); without it, or if that fails, a plain summary goes out.
+
+Settings in `.env`: `ALERT_EMAILS`, `EMAIL_HOST` and the other `EMAIL_*` values, optionally `ALERT_PHONES`
+and `ANTHROPIC_API_KEY`, and the routers' REST login `MONITOR_ROUTER_USER` / `MONITOR_ROUTER_PASSWORD`.
+Without that login, only "offline" works (the worker checks that WinBox, port 8291, answers).
+
+On each router, a read-only login for the REST interface, reachable only from the server over the VPN:
+
+```
+/user group add name=monitor policy=read,test,rest-api
+/user add name=monitor group=monitor password=CHOOSE-ONE
+/ip service set www disabled=no
+/ip firewall filter add chain=input action=accept protocol=tcp dst-port=80 src-address=10.8.0.1 \
+    in-interface=wg-cloud comment="monitoring REST from the server" place-before=[find comment="defconf: drop all not coming from LAN"]
+```
+
+Check afterwards that the hotspot login page still opens for customers.
+
 ## 3. WireGuard (wg-easy on the host)
 
 The stack uses your existing **wg-easy** server. It runs with `network_mode: host`, so its `wg0` interface and the server address `10.8.0.1` are on the host itself. Set these in `.env`:

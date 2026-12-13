@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.portal",
     "apps.reports",
     "apps.ads",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -166,11 +167,51 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.ads.tasks.end_expired_free_access",
         "schedule": 60.0,
     },
+    "check-routers": {
+        "task": "apps.monitoring.tasks.check_routers",
+        "schedule": 300.0,  # every 5 minutes; more often would load busy routers
+    },
+    "monitoring-reports": {
+        "task": "apps.monitoring.tasks.send_reports",
+        "schedule": crontab(hour=7, minute=0),  # Nairobi time (CELERY_TIMEZONE)
+    },
     "purge-old-ad-views": {
         "task": "apps.ads.tasks.purge_old_ad_views",
         "schedule": crontab(hour=3, minute=30),
     },
 }
+
+# --- Router monitoring, alerts and reports (apps.monitoring) ---
+def _list(value: str) -> list[str]:
+    return [v.strip() for v in value.split(",") if v.strip()]
+
+
+MONITOR = {
+    # Read-only REST login on each router (same on all). Empty: only check that the router answers.
+    "ROUTER_USER": env("MONITOR_ROUTER_USER", ""),
+    "ROUTER_PASSWORD": env("MONITOR_ROUTER_PASSWORD", ""),
+    "ROUTER_PORT": int(env("MONITOR_ROUTER_PORT", "80")),  # plain http, inside the WireGuard tunnel
+    "WINBOX_PORT": 8291,
+    "PING_HOST": env("MONITOR_PING_HOST", "8.8.8.8"),
+    # Where alerts and reports go. Empty: not sent (still listed in the admin).
+    "ALERT_EMAILS": _list(env("ALERT_EMAILS", "")),
+    "ALERT_PHONES": _list(env("ALERT_PHONES", "")),
+    "ALERT_SMS_SEVERITIES": _list(env("ALERT_SMS_SEVERITIES", "critical")),
+    "OFFLINE_MINUTES": 10, "CPU_ALERT": 85, "LOSS_ALERT": 20, "TIMEOUTS_ALERT": 3, "REJECTS_ALERT": 20,
+    "REPORT_HOUR": 7,
+    "REPORT_MODEL": "claude-opus-5-5",
+}
+# Optional: Claude writes the daily and weekly reports. Empty: a plain summary is sent instead.
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", "")
+
+# Email (SMTP), for alerts and reports. Empty EMAIL_HOST: no email.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "webmaster@localhost"
 
 # --- RADIUS ---
 RADIUS_SECRET = env("RADIUS_SECRET", "")
@@ -301,6 +342,11 @@ UNFOLD = {
             ]},
             {"title": "Reports", "separator": True, "items": [
                 _nav("Sales report", "bar_chart", "admin:reports_salesreport_changelist"),
+            ]},
+            {"title": "Monitoring", "separator": True, "items": [
+                _nav("Alerts", "notifications", "admin:monitoring_alert_changelist"),
+                _nav("Router checks", "monitor_heart", "admin:monitoring_routercheck_changelist"),
+                _nav("Daily and weekly reports", "summarize", "admin:monitoring_report_changelist"),
             ]},
             {"title": "Sponsored WiFi", "separator": True, "items": [
                 _nav("Campaigns", "campaign", "admin:ads_campaign_changelist"),

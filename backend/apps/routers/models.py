@@ -19,6 +19,10 @@ class Router(models.Model):
     model = models.CharField(max_length=60, blank=True, default="RB951Ui-2HnD")
     routeros_version = models.CharField(max_length=20, blank=True)
     is_active = models.BooleanField(default=True)
+    watch_ports = models.CharField(
+        max_length=100, blank=True, default="ether2",
+        help_text="Ports to alert on when they lose their link, comma-separated, e.g. ether2 for the outdoor "
+                  "access point. Empty: none.")
     notes = models.TextField(blank=True)
     managers = models.ManyToManyField(
         settings.AUTH_USER_MODEL, blank=True, related_name="managed_routers",
@@ -31,3 +35,7 @@ class Router(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.tunnel_ip})"
+
+    @property
+    def watched_ports(self) -> list[str]:
+        return [p.strip() for p in self.watch_ports.split(",") if p.strip()]

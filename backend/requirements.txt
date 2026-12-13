@@ -7,3 +7,4 @@ django-unfold>=0.110.1,<0.111   # admin theme; 0.111+ needs Python 3.13
 celery[redis]>=5.4,<6
 requests>=2.32
 pyrad>=2.4
+anthropic>=2.20,<3              # optional AI reports (apps.monitoring)
