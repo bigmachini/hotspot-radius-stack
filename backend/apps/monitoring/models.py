@@ -97,3 +97,51 @@ class Report(models.Model):
 
     def __str__(self):
         return f"{self.get_period_display()} report {timezone.localtime(self.ends_at):%Y-%m-%d}"
+
+
+class Outage(models.Model):
+    """A router that didn't answer for a while. Customers whose package ran through it get the time back."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting (recently back online)"
+        CREDITED = "credited", "Time given back"
+        HELD = "held", "Not given automatically"
+        UNDONE = "undone", "Given back, then undone"
+
+    router = models.ForeignKey("routers.Router", on_delete=models.CASCADE, related_name="outages")
+    started_at = models.DateTimeField(help_text="Last check that got an answer before the outage")
+    ended_at = models.DateTimeField(help_text="First check that got an answer again")
+    restarted = models.BooleanField("router restarted (power cut)", default=False)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    note = models.CharField(max_length=255, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [models.UniqueConstraint(fields=["router", "started_at"], name="one_outage_per_start")]
+
+    def __str__(self):
+        start, end = timezone.localtime(self.started_at), timezone.localtime(self.ended_at)
+        return f"{self.router.name} offline {start:%d %b %H:%M}–{end:%H:%M}"
+
+    @property
+    def duration(self):
+        return self.ended_at - self.started_at
+
+
+class TimeCredit(models.Model):
+    """Time added to one customer's package for one outage."""
+    outage = models.ForeignKey(Outage, on_delete=models.CASCADE, related_name="credits")
+    subscription = models.ForeignKey("customers.Subscription", on_delete=models.CASCADE, related_name="time_credits")
+    minutes = models.PositiveIntegerField()
+    expires_before = models.DateTimeField()
+    expires_after = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    seen_at = models.DateTimeField("shown to the customer", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["outage", "subscription"], name="one_credit_per_outage")]
+
+    def __str__(self):
+        return f"{self.minutes} min for {self.subscription.customer}"

@@ -196,6 +196,17 @@ Alerts (**Monitoring → Alerts**), each sent once when it starts and again when
 | Many logins refused | 20 or more refused logins in 5 minutes |
 | Usage not reaching the server | phones online but no accounting from the router for 15 minutes |
 
+**Time given back for outages** (**Monitoring → Outages and time given back**). When a router answers again
+after 10 minutes or more (last answered check to first answered check; drops less than 10 minutes apart
+count as one; a stretch with no checks at all, e.g. the worker was down, is not an outage), the server waits
+10 minutes and then adds the lost time to every paid package bought at that router that was running when it
+went down: the part of the outage inside the package, at most the package's length. Packages that ended
+during the outage are reopened. Customers whose session stayed open through the outage (the router reported
+it again afterwards) get nothing, and data limits don't change. On their first portal visit afterwards,
+credited customers see one line saying so ("power cut" when the router restarted). You get an email. If
+every router that was up stopped answering at once, it's probably the server or VPN, so nothing is added:
+you get an email, and **Give time back** in the admin adds it by hand. **Undo** takes one outage's time back.
+
 At 07:00 a report of the last 24 hours is saved in **Monitoring → Daily and weekly reports** and emailed,
 and on Mondays one of the last week with trends too. With `ANTHROPIC_API_KEY` set, Claude writes it from the
 totals (no phone numbers, PINs or MACs are sent); without it, or if that fails, a plain summary goes out.

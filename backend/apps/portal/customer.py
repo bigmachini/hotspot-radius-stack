@@ -112,7 +112,8 @@ def package_status(customer: Customer) -> dict:
         return data
     used = _bytes_used(sub)
     limit_mb = sub.plan.data_limit_mb
-    data.update(plan=sub.plan.name, expires=sub.expires_at,
+    from apps.monitoring.outages import unseen_credit_text
+    data.update(plan=sub.plan.name, credit=unseen_credit_text(customer), expires=sub.expires_at,
                 time_left=_duration_text(sub.expires_at - timezone.now()),
                 used=_mb(used / 1024 / 1024) if used is not None else None,
                 limit=_mb(limit_mb) if limit_mb else None)

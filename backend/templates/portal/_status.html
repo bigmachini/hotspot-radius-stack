@@ -2,6 +2,7 @@
 {# The buy page passes plans_below=True: its Buy now tiles replace the button. #}
 <div class="card ok" id="my-package">
   {% if me.active %}
+  {% if me.credit %}<p id="time-credit"><strong>&#10003; {{ me.credit }}</strong></p>{% endif %}
   <p><strong>{{ me.plan }}</strong> <span class="muted">· {{ me.phone }}</span></p>
   <div class="cred"><span class="muted">Time left</span><strong class="big">{{ me.time_left }}</strong></div>
   <p class="muted">Until {{ me.expires|date:"D j M, H:i" }}</p>

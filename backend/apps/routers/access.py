@@ -15,7 +15,7 @@ MANAGER_VIEW_PERMISSIONS = [
     ("payments", "payment"), ("payments", "smsmessage"),
     ("plans", "plan"), ("routers", "router"),
     ("reports", "salesreport"), ("reports", "onlineuser"),
-    ("monitoring", "alert"), ("monitoring", "routercheck"),
+    ("monitoring", "alert"), ("monitoring", "routercheck"), ("monitoring", "outage"), ("monitoring", "timecredit"),
 ]
 MANAGER_GROUP = "Site manager"
 

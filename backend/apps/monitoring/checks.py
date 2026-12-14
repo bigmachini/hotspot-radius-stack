@@ -4,12 +4,11 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db.models import Q
-from django.utils import timezone
 
 from apps.radius.models import RadAcct
 from apps.routers.models import Router
 
-from . import notify
+from . import notify, outages
 from .models import Alert, RouterCheck
 from .router_api import read_router
 
@@ -65,6 +64,8 @@ class Rules:
         if not self.check.reachable:
             self.offline()
             return
+        if self.history and not self.history[0].reachable:
+            outages.record_recovery(self.router, self.check, self.history)
         self.close(K.OFFLINE, "back online")
         for rule in (self.restarted, self.ports, self.cpu, self.loss, self.radius, self.accounting):
             rule()
@@ -167,4 +168,5 @@ def check_all() -> int:
     for router in Router.objects.filter(is_active=True):
         check_router(router)
         n += 1
+    outages.settle_outages()
     return n

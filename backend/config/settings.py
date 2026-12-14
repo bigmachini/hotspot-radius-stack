@@ -344,6 +344,7 @@ UNFOLD = {
             {"title": "Monitoring", "separator": True, "items": [
                 _nav("Alerts", "notifications", "admin:monitoring_alert_changelist"),
                 _nav("Router checks", "monitor_heart", "admin:monitoring_routercheck_changelist"),
+                _nav("Outages and time given back", "update", "admin:monitoring_outage_changelist"),
                 _nav("Daily and weekly reports", "summarize", "admin:monitoring_report_changelist"),
             ]},
             {"title": "Sponsored WiFi", "separator": True, "items": [
