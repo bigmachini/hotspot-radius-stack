@@ -58,6 +58,23 @@ class RouterTests(TestCase):
             self.assertIsNone(router_by_identity("fran-beauty-parlour"))
         self.assertIn("fran-beauty-parlour", logs.output[0])
 
+    def test_name_check_finds_a_router_whose_name_never_matches(self):
+        self.purchase(router=self.shop)                 # kwetu-kwao's name matched
+        lost = self.purchase(phone="254722000111")      # bought at router-1, name didn't match
+        self.session(lost, "10.8.0.2")
+        out = StringIO()
+        call_command("check_router_names", "--no-rest", stdout=out)
+        lines = out.getvalue().splitlines()
+        self.assertTrue(any(line.startswith("OK") and "kwetu-kwao" in line for line in lines), lines)
+        self.assertTrue(any(line.startswith("FIX") and "router-1" in line and "1 bought there" in line
+                            for line in lines), lines)
+
+    def test_name_check_reads_identity_from_the_router(self):
+        from .services import router_name_report
+        rows = router_name_report(read_identity=lambda r: "Kwetu-Kwao" if r == self.shop else "kata-kiu")
+        by_name = {row["router"].name: row["identity_matches"] for row in rows}
+        self.assertEqual(by_name, {"kwetu-kwao": True, "router-1": False})
+
     @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_r", "MerchantRequestID": "m"})
     def test_purchase_records_the_router(self, _push):
         self.client.get("/", {"router": "Kwetu-Kwao", "mac": MAC, "link_login": "http://10.10.0.1/login"})

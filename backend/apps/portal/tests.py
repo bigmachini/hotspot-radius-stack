@@ -570,3 +570,73 @@ class CustomerCareTests(TestCase):
         html = self.pages()[0]
         self.assertIn("mailto:info@bigmachini.net", html)
         self.assertNotIn("tel:", html[html.index('id="care"'):html.index("</footer>")])
+
+
+@override_settings(PORTAL_REQUIRE_HOTSPOT=True)
+class HotspotOnlyBuyingTests(TestCase):
+    """With PORTAL_REQUIRE_HOTSPOT on, only phones that came through one of our hotspots can buy."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from apps.routers.models import Router
+        cache.clear()
+        self.router = Router.objects.create(name="kwetu-kwao", wg_peer_name="kwetu", tunnel_ip="10.8.0.4")
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            self.plan = Plan.objects.create(name="1 Hour", slug="hs1", price_kes=10, duration_minutes=60)
+
+    def buy(self):
+        return self.client.post("/buy/", {"plan": self.plan.pk, "phone": "0712345678"})
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_opened_directly_cannot_buy(self, push):
+        html = self.client.get("/").content.decode()
+        self.assertIn('id="need-hotspot"', html)
+        self.assertIn("Connect to a Kredoh WiFi hotspot to buy", html)
+        self.assertIn(" disabled>Buy now", html)
+        response = self.buy()  # the endpoint refuses too, not just the page
+        self.assertEqual(response["Location"], "/")
+        push.assert_not_called()
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_unknown_router_name_cannot_buy(self, push):
+        with self.assertLogs("apps.routers.services", "WARNING"):
+            self.client.get("/", {"router": "someone-else", "link_login": "http://10.10.0.1/login"})
+            self.buy()
+        push.assert_not_called()
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_name_without_login_link_cannot_buy(self, push):
+        self.client.get("/", {"router": "kwetu-kwao"})
+        self.buy()
+        push.assert_not_called()
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_hs", "MerchantRequestID": "m"})
+    def test_through_our_hotspot_can_buy(self, push):
+        from apps.payments.models import Payment
+        html = self.client.get("/", {"router": "Kwetu-Kwao", "link_login": "http://10.10.0.1/login",
+                                     "mac": "0A:31:D1:98:5C:66"}).content.decode()
+        self.assertNotIn('id="need-hotspot"', html)
+        self.buy()
+        push.assert_called_once()
+        self.assertEqual(Payment.objects.get().router, self.router)
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_staff", "MerchantRequestID": "m"})
+    def test_staff_can_buy_for_testing(self, push):
+        from django.contrib.auth import get_user_model
+        staff = get_user_model().objects.create_user("tester", password="x", is_staff=True)
+        self.client.force_login(staff)
+        self.assertNotIn('id="need-hotspot"', self.client.get("/").content.decode())
+        self.buy()
+        push.assert_called_once()
+
+    def test_already_paid_login_stays_open(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('action="/relogin/"', html)
+
+    @override_settings(PORTAL_REQUIRE_HOTSPOT=False)
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_off", "MerchantRequestID": "m"})
+    def test_off_by_default_anyone_can_buy(self, push):
+        self.assertNotIn('id="need-hotspot"', self.client.get("/").content.decode())
+        self.buy()
+        push.assert_called_once()

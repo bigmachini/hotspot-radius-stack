@@ -241,6 +241,10 @@ AFTER_LOGIN_URL = env("AFTER_LOGIN_URL", "https://www.google.com/")
 # and email, shown in the portal footer. Set either to an empty value in .env to hide it.
 SUPPORT_PHONE = env("SUPPORT_PHONE", "+254753242124").strip()
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "info@bigmachini.net").strip()
+# Only sell packages to phones that came through one of our hotspots: the router's login page
+# must have sent a router name matching an active router in the admin. Signed-in staff can always
+# buy (for testing). Off by default; run `manage.py check_router_names` before switching it on.
+PORTAL_REQUIRE_HOTSPOT = env_bool("PORTAL_REQUIRE_HOTSPOT", False)
 
 # --- Sponsored free WiFi (apps.ads) ---
 # Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so

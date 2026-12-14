@@ -42,6 +42,20 @@ def _port_open(host: str, port: int, timeout: float = 4) -> bool:
         return False
 
 
+def read_identity(router) -> str | None:
+    """The router's /system identity over REST, or None when the REST login isn't set up or fails."""
+    cfg = settings.MONITOR
+    if not (cfg["ROUTER_USER"] and cfg["ROUTER_PASSWORD"]):
+        return None
+    try:
+        r = requests.get(f"http://{router.tunnel_ip}:{cfg['ROUTER_PORT']}/rest/system/identity",
+                         auth=(cfg["ROUTER_USER"], cfg["ROUTER_PASSWORD"]), timeout=(4, 10))
+        r.raise_for_status()
+        return str(r.json().get("name", "")) or None
+    except (requests.RequestException, ValueError, AttributeError):
+        return None
+
+
 def read_router(router) -> Reading:
     cfg = settings.MONITOR
     host = router.tunnel_ip

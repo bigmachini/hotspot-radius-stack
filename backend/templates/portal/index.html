@@ -66,6 +66,12 @@
     {% if me %}<h2>{% if me.active %}Top up{% else %}Buy WiFi{% endif %}</h2>{% else %}<h1>Choose a package</h1>{% endif %}
     <span class="muted">Pay with M-Pesa</span>
   </div>
+{% if plans and not can_buy %}
+<div class="card" id="need-hotspot">
+  <p><strong>Connect to a Kredoh WiFi hotspot to buy.</strong></p>
+  <p class="muted">Join the WiFi network, then open this page again.{% if support_phone %} Need help? Call <a href="tel:{{ support_tel }}">{{ support_phone }}</a>.{% endif %}</p>
+</div>
+{% endif %}
 {% if plans %}
 <form method="post" action="{% url 'portal-buy' %}" id="buy-form">
   {% csrf_token %}
@@ -79,7 +85,7 @@
     <span class="meta">{{ p.devices }} device{{ p.devices|pluralize }}<br>{% if p.data_limit_mb %}{{ p.data_label }} data{% elif p.speed_label %}Up to {{ p.speed_label }}{% else %}Unlimited{% endif %}</span>
     {# Without JavaScript this submits the plan alone; the page comes back with the sheet open asking for the number. #}
     <button type="submit" class="buy" name="plan" value="{{ p.pk }}" formnovalidate
-      data-name="{{ p.name }}" data-price="{{ p.price_kes }}">Buy now</button>
+      data-name="{{ p.name }}" data-price="{{ p.price_kes }}"{% if not can_buy %} disabled{% endif %}>Buy now</button>
   </div>
   {% endfor %}
   </div>

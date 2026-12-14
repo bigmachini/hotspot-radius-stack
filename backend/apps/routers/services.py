@@ -65,3 +65,32 @@ def fill_missing_routers(since=None, dry_run=False) -> dict:
             Subscription.objects.filter(pk=sub.pk, router=None).update(router=router)
             Payment.objects.filter(pk=sub.payment_id, router=None).update(router=router)
     return result
+
+
+def router_name_report(days: int = 30, read_identity=None) -> list[dict]:
+    """Per active router: does the name customers' hotspots send match the admin?
+
+    - identity: the router's /system identity read over REST (None if it can't be read)
+    - matched: paid packages in the last `days` that arrived with this router's name
+    - unmatched: paid packages with no router whose first WiFi session was on this router,
+      i.e. bought there but its name didn't match (or wasn't sent)
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    since = timezone.now() - timedelta(days=days)
+    paid = Payment.objects.filter(status=Payment.Status.SUCCESS, created_at__gte=since)
+    unmatched = Counter()
+    for sub in Subscription.objects.filter(payment__in=paid.filter(router=None)):
+        address = _session_address(sub)
+        if address:
+            unmatched[address] += 1
+    rows = []
+    for router in Router.objects.filter(is_active=True).order_by("name"):
+        identity = read_identity(router) if read_identity else None
+        rows.append({"router": router, "identity": identity,
+                     "identity_matches": None if identity is None else identity.strip().lower() == router.name.strip().lower(),
+                     "matched": paid.filter(router=router).count(),
+                     "unmatched": unmatched.get(router.tunnel_ip, 0)})
+    return rows

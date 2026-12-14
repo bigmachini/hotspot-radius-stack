@@ -53,11 +53,22 @@ def _router_login_url(hs: dict, username: str, password: str) -> str | None:
     return f"{link}?{urlencode({'username': username, 'password': password, 'dst': settings.AFTER_LOGIN_URL})}"
 
 
+def _buying_router(request, hs):
+    """(may buy, router) for this browser. With PORTAL_REQUIRE_HOTSPOT on, only a phone that came
+    through one of our hotspots (router name matching an active router, plus its login link) may buy;
+    signed-in staff always may, for testing."""
+    router = router_by_identity(hs.get("router"))
+    if not settings.PORTAL_REQUIRE_HOTSPOT or (request.user.is_authenticated and request.user.is_staff):
+        return True, router
+    return bool(router and hs.get("link_login")), router
+
+
 def _portal_context(request, hs, form=None):
     customer = me_cookie.recognised(request)
     if form is None:
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs,
+            "can_buy": _buying_router(request, hs)[0],
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
 
@@ -101,6 +112,10 @@ def buy(request):
     if request.method != "POST":  # e.g. a refresh or a shared link: show the plans again
         return redirect("portal-index")
     hs = request.session.get(SESSION_KEY, {})
+    allowed, router = _buying_router(request, hs)
+    if not allowed:
+        messages.error(request, "Connect to a Kredoh WiFi hotspot to buy a package.")
+        return redirect("portal-index")
     form = BuyForm(request.POST)
     if not form.is_valid():
         return _render_index(request, hs, form)  # e.g. Buy now without a number: ask for it
@@ -120,7 +135,7 @@ def buy(request):
         return redirect("portal-index")
     try:
         payment = start_payment(phone=phone, plan=form.cleaned_data["plan"],
-                                router=router_by_identity(hs.get("router")), mac_address=hs.get("mac", "")[:17])
+                                router=router, mac_address=hs.get("mac", "")[:17])
     except DarajaError as exc:
         cache.delete(f"stk-lock:{phone}")  # nothing was sent, so let them retry straight away
         log.warning("STK push failed: %s", exc)
