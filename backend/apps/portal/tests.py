@@ -640,3 +640,40 @@ class HotspotOnlyBuyingTests(TestCase):
         self.assertNotIn('id="need-hotspot"', self.client.get("/").content.decode())
         self.buy()
         push.assert_called_once()
+
+    def hotspot_visit(self):
+        self.client.get("/", {"router": "kwetu-kwao", "link_login": "http://10.10.0.1/login"})
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_hotspot_visit_long_ago_must_reconnect(self, push):
+        self.hotspot_visit()
+        with mock.patch("apps.portal.views.time.time", return_value=__import__("time").time() + 2 * 3600 + 60):
+            html = self.client.get("/").content.decode()
+            self.assertIn("Reconnect to the Kredoh WiFi and try again.", html)
+            self.buy()
+        push.assert_not_called()
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_hs2", "MerchantRequestID": "m"})
+    def test_coming_through_again_renews_the_time(self, push):
+        import time as clock
+        later = clock.time() + 3 * 3600
+        self.hotspot_visit()
+        with mock.patch("apps.portal.views.time.time", return_value=later):
+            self.hotspot_visit()  # back on the WiFi: the router sends them here again
+            self.buy()
+        push.assert_called_once()
+
+    @mock.patch("apps.payments.daraja.stk_push")
+    def test_old_session_without_a_time_must_reconnect(self, push):
+        session = self.client.session
+        session["hotspot"] = {"router": "kwetu-kwao", "link_login": "http://10.10.0.1/login"}
+        session.save()
+        self.buy()
+        push.assert_not_called()
+
+    @mock.patch("apps.payments.daraja.stk_push", return_value={"CheckoutRequestID": "ws_hs3", "MerchantRequestID": "m"})
+    def test_staff_bypass_ignores_the_age(self, push):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_user("t2", password="x", is_staff=True))
+        self.buy()
+        push.assert_called_once()

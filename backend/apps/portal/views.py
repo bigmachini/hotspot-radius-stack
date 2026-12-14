@@ -6,6 +6,7 @@ browser back to the router's /login with the username and PIN, and the router
 authenticates them against FreeRADIUS.
 """
 import logging
+import time
 from datetime import timedelta
 from urllib.parse import urlencode, urlparse
 
@@ -37,7 +38,8 @@ def _remember_router_params(request):
     """Keep the router's parameters in the session across portal pages."""
     keys = ("link_login", "dst", "mac", "ip", "router")
     if any(k in request.GET for k in keys):
-        request.session[SESSION_KEY] = {k: request.GET.get(k, "") for k in keys}
+        # "at" dates the visit, so buying can require a recent pass through the hotspot.
+        request.session[SESSION_KEY] = {**{k: request.GET.get(k, "") for k in keys}, "at": time.time()}
     return request.session.get(SESSION_KEY, {})
 
 
@@ -53,14 +55,27 @@ def _router_login_url(hs: dict, username: str, password: str) -> str | None:
     return f"{link}?{urlencode({'username': username, 'password': password, 'dst': settings.AFTER_LOGIN_URL})}"
 
 
+def _hotspot_is_recent(hs) -> bool:
+    """Whether this browser came through a hotspot within HOTSPOT_PARAMS_MAX_AGE."""
+    try:
+        return time.time() - float(hs.get("at") or 0) <= settings.HOTSPOT_PARAMS_MAX_AGE.total_seconds()
+    except (TypeError, ValueError):
+        return False
+
+
 def _buying_router(request, hs):
     """(may buy, router) for this browser. With PORTAL_REQUIRE_HOTSPOT on, only a phone that came
-    through one of our hotspots (router name matching an active router, plus its login link) may buy;
-    signed-in staff always may, for testing."""
+    through one of our hotspots recently (router name matching an active router, plus its login link)
+    may buy; signed-in staff always may, for testing."""
     router = router_by_identity(hs.get("router"))
     if not settings.PORTAL_REQUIRE_HOTSPOT or (request.user.is_authenticated and request.user.is_staff):
         return True, router
-    return bool(router and hs.get("link_login")), router
+    return bool(router and hs.get("link_login") and _hotspot_is_recent(hs)), router
+
+
+def _hotspot_expired(hs) -> bool:
+    """Came through a hotspot once, but too long ago: they should reconnect, not find one."""
+    return bool(hs.get("router") and hs.get("link_login")) and not _hotspot_is_recent(hs)
 
 
 def _portal_context(request, hs, form=None):
@@ -68,7 +83,7 @@ def _portal_context(request, hs, form=None):
     if form is None:
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs,
-            "can_buy": _buying_router(request, hs)[0],
+            "can_buy": _buying_router(request, hs)[0], "hotspot_expired": _hotspot_expired(hs),
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
 
@@ -114,7 +129,8 @@ def buy(request):
     hs = request.session.get(SESSION_KEY, {})
     allowed, router = _buying_router(request, hs)
     if not allowed:
-        messages.error(request, "Connect to a Kredoh WiFi hotspot to buy a package.")
+        messages.error(request, "Reconnect to the Kredoh WiFi and try again." if _hotspot_expired(hs)
+                       else "Connect to a Kredoh WiFi hotspot to buy a package.")
         return redirect("portal-index")
     form = BuyForm(request.POST)
     if not form.is_valid():

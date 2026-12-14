@@ -1,5 +1,6 @@
 """Settings come from environment variables (see ../.env.example)."""
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -245,6 +246,9 @@ SUPPORT_EMAIL = env("SUPPORT_EMAIL", "info@bigmachini.net").strip()
 # must have sent a router name matching an active router in the admin. Signed-in staff can always
 # buy (for testing). Off by default; run `manage.py check_router_names` before switching it on.
 PORTAL_REQUIRE_HOTSPOT = env_bool("PORTAL_REQUIRE_HOTSPOT", False)
+# With it on, how long after the hotspot sent a phone here it may still buy. After that the
+# portal asks them to reconnect to the WiFi (stops buying from home in a browser used on the WiFi).
+HOTSPOT_PARAMS_MAX_AGE = timedelta(minutes=int(env("HOTSPOT_PARAMS_MAX_AGE_MINUTES", "120")))
 
 # --- Sponsored free WiFi (apps.ads) ---
 # Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so

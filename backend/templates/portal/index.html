@@ -68,7 +68,7 @@
   </div>
 {% if plans and not can_buy %}
 <div class="card" id="need-hotspot">
-  <p><strong>Connect to a Kredoh WiFi hotspot to buy.</strong></p>
+  <p><strong>{% if hotspot_expired %}Reconnect to the Kredoh WiFi and try again.{% else %}Connect to a Kredoh WiFi hotspot to buy.{% endif %}</strong></p>
   <p class="muted">Join the WiFi network, then open this page again.{% if support_phone %} Need help? Call <a href="tel:{{ support_tel }}">{{ support_phone }}</a>.{% endif %}</p>
 </div>
 {% endif %}
