@@ -50,7 +50,9 @@ class BongaSmsTests(TestCase):
         self.logs = "\n".join(logs.output)
         for private in (PIN, "k-test", "s-test"):
             self.assertNotIn(private, self.logs)
-            self.assertNotIn(private, str(SmsMessage.objects.values()))
+            # Text fields only: a timestamp's digits can match the PIN by chance.
+            stored = [v for row in SmsMessage.objects.values() for v in row.values() if isinstance(v, str)]
+            self.assertFalse(any(private in v for v in stored), private)
 
     def test_accepted(self):
         with mock.patch(POST, return_value=reply({"status": 222, "status_message": "ok", "unique_id": 991})) as post:

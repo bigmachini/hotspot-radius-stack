@@ -46,10 +46,7 @@ class OutageCreditTests(TestCase):
         self.check(router, start, True, uptime=999999)
         t = start + step * MIN
         while t < end:
-            c = self.check(router, t, False)
-            if t == start + step * MIN:  # the first failed check notes the open sessions
-                with mock.patch("django.utils.timezone.now", return_value=t):
-                    checks.Rules(router, c).run()
+            self.check(router, t, False)
             t += step * MIN
         last = self.check(router, end, True, uptime=uptime)
         with mock.patch("django.utils.timezone.now", return_value=end):
@@ -109,40 +106,20 @@ class OutageCreditTests(TestCase):
         self.sub("254700000005", self.start + 5 * MIN, self.now + 60 * MIN)  # bought during the outage
         self.sub("254700000006", self.start - 200 * MIN, self.start - 5 * MIN,
                  status=Subscription.Status.EXPIRED)  # ended before it
-        browsing = self.sub("254700000007", self.start - 10 * MIN, self.now + 60 * MIN)
-        session = self.session(browsing, 5_000_000)
-        self.outage()  # only the VPN dropped: they kept browsing
-        RadAcct.objects.filter(pk=session.pk).update(acctinputoctets=40_000_000, acctoutputoctets=60_000_000,
-                                                     acctupdatetime=self.end + 3 * MIN)
+        self.outage()
         outage = self.settle()
         self.assertEqual(outage.status, Outage.Status.CREDITED)
         self.assertFalse(TimeCredit.objects.exists())
         self.assertIn("no time was added", mail.outbox[-1].body)
 
-    def session(self, sub, octets, minutes_before=2):
-        return RadAcct.objects.create(acctsessionid="s", acctuniqueid=f"u{sub.pk}", username=sub.radius_username,
-                                      nasipaddress="10.8.0.4", acctstarttime=self.start - 30 * MIN,
-                                      acctupdatetime=self.start - minutes_before * MIN,
-                                      acctinputoctets=octets // 2, acctoutputoctets=octets // 2)
-
-    def test_logged_in_without_internet_is_credited(self, sms):
-        idle = self.sub("254700000008", self.start - 10 * MIN, self.now + 60 * MIN)
-        session = self.session(idle, 5_000_000)
-        self.outage()  # internet line down, router on: the session stays open
-        # 45 min between the two reports, 300 KB moved: under 50 KB/min.
-        RadAcct.objects.filter(pk=session.pk).update(acctinputoctets=2_650_000, acctoutputoctets=2_650_000,
-                                                     acctupdatetime=self.end + 3 * MIN)
-        self.settle()
-        self.assertEqual(TimeCredit.objects.get().subscription, idle)
-
-    def test_session_without_a_report_before_is_credited(self, sms):
-        late = self.sub("254700000009", self.start - 10 * MIN, self.now + 60 * MIN)
+    def test_customer_who_stayed_logged_in_is_credited_too(self, sms):
+        kept = self.sub("254700000007", self.start - 10 * MIN, self.now + 60 * MIN)
+        RadAcct.objects.create(acctsessionid="s", acctuniqueid="u", username=kept.radius_username,
+                               nasipaddress="10.8.0.4", acctstarttime=self.start - 9 * MIN,
+                               acctupdatetime=self.end + 3 * MIN)  # internet line down, router stayed on
         self.outage()
-        self.session(late, 0)  # not in the snapshot: nothing to compare with
-        RadAcct.objects.filter(username=late.radius_username).update(
-            acctinputoctets=90_000_000, acctupdatetime=self.end + 3 * MIN)
         self.settle()
-        self.assertEqual(TimeCredit.objects.count(), 1)
+        self.assertEqual(TimeCredit.objects.get().subscription, kept)
 
     def test_short_drop_ignored_but_close_drops_merge(self, sms):
         self.sub("254700000001", self.start - 10 * MIN, self.now + 60 * MIN)

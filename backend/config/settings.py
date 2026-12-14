@@ -197,8 +197,6 @@ MONITOR = {
     "ALERT_EMAILS": _list(env("ALERT_EMAILS", "")),
     "ALERT_PHONES": _list(env("ALERT_PHONES", "")),
     "ALERT_SMS_SEVERITIES": _list(env("ALERT_SMS_SEVERITIES", "critical")),
-    # A session that stayed open through an outage but moved less than this had no internet.
-    "OUTAGE_MAX_KB_PER_MIN": int(env("OUTAGE_MAX_KB_PER_MIN", "50")),
     "OFFLINE_MINUTES": 10, "CPU_ALERT": 85, "LOSS_ALERT": 20, "TIMEOUTS_ALERT": 3, "REJECTS_ALERT": 20,
     "REPORT_HOUR": 7,
     "REPORT_MODEL": "claude-opus-5-5",

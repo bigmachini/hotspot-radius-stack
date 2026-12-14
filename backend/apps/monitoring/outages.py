@@ -1,21 +1,19 @@
 """Giving customers back the time they lost while their router was offline.
 
 When a router answers again, the outage (last answered check -> first answered check) is recorded
-and left PENDING for a few minutes: outages close together merge, and open RADIUS sessions get
-time to send an interim update. settle_outages() then credits it, or holds it for the owner to
-decide when every router went down together (more likely the server or VPN than the sites).
+and left PENDING for a few minutes so that outages close together merge. settle_outages() then
+credits every paid package that was running there, or holds it for the owner to decide when every
+router went down together (more likely the server or VPN than the sites). Customers who stayed
+logged in are credited too: their session can survive an internet-line outage that still cut them off.
 """
 import math
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
-from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.customers.models import Subscription
-from apps.radius.models import RadAcct
 from apps.radius.services import provision_user
 
 from . import notify
@@ -77,39 +75,6 @@ def _all_routers_down(outage: Outage) -> bool:
     return others > 0
 
 
-def _bytes(qs):
-    return qs.annotate(total=Coalesce(F("acctinputoctets"), 0) + Coalesce(F("acctoutputoctets"), 0))
-
-
-def snapshot_sessions(router, check: RouterCheck) -> None:
-    """On the first failed check: what the router last reported for each open session."""
-    rows = _bytes(RadAcct.objects.filter(nasipaddress=router.tunnel_ip, acctstoptime__isnull=True))
-    check.sessions = {r.acctuniqueid: [r.total, (r.acctupdatetime or r.acctstarttime).isoformat()]
-                      for r in rows if r.acctstarttime}
-    check.save(update_fields=["sessions"])
-
-
-def _had_internet(sub: Subscription, outage: Outage) -> bool:
-    """A session from before the outage that the router reported again afterwards, and that kept
-    moving data in between: they were browsing (e.g. only the VPN dropped). A session that stayed
-    open but moved almost nothing had no internet, and is credited like everyone else."""
-    after = _bytes(RadAcct.objects.filter(username=sub.radius_username, nasipaddress=outage.router.tunnel_ip,
-                                          acctstarttime__lte=outage.started_at,
-                                          acctupdatetime__gt=outage.ended_at))
-    snap = (RouterCheck.objects.filter(router=outage.router, checked_at__gt=outage.started_at,
-                                       checked_at__lt=outage.ended_at, sessions__isnull=False)
-            .order_by("checked_at").first())
-    limit = settings.MONITOR["OUTAGE_MAX_KB_PER_MIN"] * 1024
-    for row in after:
-        before = (snap.sessions or {}).get(row.acctuniqueid) if snap else None
-        if not before:
-            continue  # nothing to compare with: credit them
-        minutes = (row.acctupdatetime - datetime.fromisoformat(before[1])).total_seconds() / 60
-        if minutes > 0 and (row.total - before[0]) / minutes >= limit:
-            return True
-    return False
-
-
 @transaction.atomic
 def give_time_back(outage: Outage) -> list[TimeCredit]:
     """Credit every paid package at this router that was running when the outage started."""
@@ -125,7 +90,7 @@ def give_time_back(outage: Outage) -> list[TimeCredit]:
             .order_by("-expires_at"))
     done = set()
     for sub in subs:
-        if sub.customer_id in done or _had_internet(sub, outage):
+        if sub.customer_id in done:
             continue
         done.add(sub.customer_id)
         lost = min(min(sub.expires_at, outage.ended_at) - outage.started_at, sub.plan.duration)

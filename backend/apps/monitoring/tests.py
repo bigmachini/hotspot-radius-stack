@@ -23,7 +23,7 @@ from .router_api import parse_uptime, read_router
 MONITOR = {"ROUTER_USER": "monitor", "ROUTER_PASSWORD": "pw-test", "ROUTER_PORT": 80, "WINBOX_PORT": 8291,
            "PING_HOST": "8.8.8.8", "ALERT_EMAILS": ["ops@example.test"], "ALERT_PHONES": ["0711000000"],
            "ALERT_SMS_SEVERITIES": ["critical"], "OFFLINE_MINUTES": 10, "CPU_ALERT": 85, "LOSS_ALERT": 20,
-           "TIMEOUTS_ALERT": 3, "REJECTS_ALERT": 20, "REPORT_HOUR": 7, "OUTAGE_MAX_KB_PER_MIN": 50, "REPORT_MODEL": "claude-opus-5-5"}
+           "TIMEOUTS_ALERT": 3, "REJECTS_ALERT": 20, "REPORT_HOUR": 7, "REPORT_MODEL": "claude-opus-5-5"}
 SETTINGS = dict(MONITOR=MONITOR, EMAIL_HOST="smtp.example.test", DEFAULT_FROM_EMAIL="wifi@example.test",
                 EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", ANTHROPIC_API_KEY="")
 
