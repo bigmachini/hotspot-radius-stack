@@ -1,11 +1,12 @@
-"""Sponsored free WiFi: a customer watches a short ad, answers a poll, and gets free minutes.
+"""Sponsored free WiFi: a customer watches a short video ad (30 s at most) and gets free minutes.
 
 Privacy rules this app keeps:
   - Devices are known only by `device_hash`, an HMAC of the MAC address (see services.device_hash).
     The raw MAC is never stored in these tables.
-  - Poll answers are only ever counted in PollTally (campaign, option, site, day). Nothing links
-    an answer to an AdView or a device.
+  - Polls are no longer asked. PollOption and PollTally keep earlier answers (counted per campaign,
+    option, site and day, never linked to an AdView or a device) and get no new ones.
 """
+import math
 from decimal import Decimal
 
 from django.conf import settings
@@ -72,12 +73,12 @@ class Campaign(models.Model):
                                        "ideally under 5 MB for slow links.")
     video_seconds = models.FloatField("video length (s)", null=True, blank=True, editable=False)
     video_bytes = models.PositiveBigIntegerField("video size (bytes)", null=True, blank=True, editable=False)
-    video_url = models.URLField(blank=True, help_text="Instead of an upload. Its length is NOT checked, and "
-                                                      "the host must be in the router's walled garden.")
+    # No longer offered: a linked video's length can't be checked. Kept for older campaigns.
+    video_url = models.URLField(blank=True, editable=False)
     sponsored_label = models.CharField(
         "'Sponsored by' label", max_length=120, blank=True,
         help_text="Shown above the ad. Empty: \"Sponsored by <sponsor name>\".")
-    poll_question = models.CharField(max_length=200)
+    poll_question = models.CharField(max_length=200, blank=True, editable=False)  # polls are no longer asked
     budget_kes = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     price_per_view_kes = models.DecimalField(max_digits=8, decimal_places=2,
                                              validators=[MinValueValidator(Decimal("0.01"))])
@@ -101,8 +102,8 @@ class Campaign(models.Model):
         return f"{self.title} ({self.sponsor})"
 
     def clean(self):
-        if not self.video and not self.video_url:
-            raise ValidationError("Upload a video or give a video URL.")
+        if not self.video:
+            raise ValidationError({"video": "Upload the ad video (MP4, 30 seconds or shorter)."})
         if self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "Must be after the start."})
         self._check_new_video()
@@ -121,14 +122,21 @@ class Campaign(models.Model):
                                              "file, e.g. exported with HandBrake or ffmpeg."})
         limit = settings.AD_MAX_VIDEO_SECONDS
         if seconds > limit + 1:  # 1 s grace for encoder rounding
-            raise ValidationError({"video": f"This video is {duration_text(seconds)}. Ads must be "
-                                             f"{duration_text(limit)} or shorter; trim it first."})
+            raise ValidationError({"video": f"Video must be {limit} seconds or shorter. This one is "
+                                             f"{duration_text(seconds)}; trim it first."})
         self.video_seconds = round(seconds, 1)
         self.video_bytes = self.video.size
 
     @property
     def video_length_text(self) -> str:
         return duration_text(self.video_seconds) if self.video_seconds is not None else "-"
+
+    @property
+    def watch_seconds(self) -> int | None:
+        """How long the customer watches before getting the free minutes: the video's length."""
+        if self.video_seconds is None:
+            return None
+        return max(1, min(math.ceil(self.video_seconds), settings.AD_MAX_VIDEO_SECONDS))
 
     @property
     def video_size_text(self) -> str:

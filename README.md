@@ -88,7 +88,7 @@ Code is in `backend/`. Django and FreeRADIUS share one PostgreSQL database: Djan
 | `radius` | Unmanaged models over `radcheck`, `radreply`, `radusergroup`, `radgroupreply`, `radacct`, `radpostauth`, plus CoA/Disconnect (`coa.py`) |
 | `routers` | Each MikroTik site, its WireGuard peer label and tunnel IP |
 | `portal` | Captive portal: pick a plan, pay, wait page, then automatic login on the router. "Already paid?" log-in with phone + PIN. `/me/` shows time and data left: a browser that paid, or entered phone + PIN once, is remembered by a signed cookie (90 days) and can top up or connect without the PIN. MAC/IP from the router are never trusted for this |
-| `ads` | Sponsored free WiFi: sponsors, campaigns, ad views (device hash only), anonymous poll totals, free RADIUS logins. See [Sponsored free WiFi](#sponsored-free-wifi) |
+| `ads` | Sponsored free WiFi: sponsors, campaigns, ad views (device hash only), free RADIUS logins. See [Sponsored free WiFi](#sponsored-free-wifi) |
 | `reports` | Admin pages: sales by day, plan and site, and who is online now (with a Disconnect action) |
 
 **Payment flow:** the router's login page redirects to the portal. The customer picks a plan and enters their number, Django sends the STK push, and the wait page polls. When Safaricom calls back with success, Django creates the subscription, writes `radcheck` (password + `Expiration`) and `radusergroup` (plan), and sends the browser back to the router's `/login` with the phone and PIN. The router asks FreeRADIUS, which accepts and replies with the plan's speed, data cap and the time remaining.
@@ -135,11 +135,11 @@ Django does the same through `apps/radius/coa.py`, and from the admin with **Rep
 
 ### Sponsored free WiFi
 
-Customers without M-Pesa can watch a short sponsor video, answer one poll question and get free minutes (20 by default). The login page shows **Watch a 30s ad for free WiFi** under the M-Pesa form, only when a campaign is available for that device and site. The M-Pesa flow is unchanged.
+Customers without M-Pesa can watch a sponsor video of up to 30 seconds and get free minutes (20 by default). The login page shows **Watch a 30s ad** (the video's own length) under the M-Pesa form, only when a campaign is available for that device and site. The M-Pesa flow is unchanged.
 
-**Flow:** `/free/` consent screen (sponsor, "Sponsored by" label, what is shared, a *Pay with M-Pesa instead* link) → `/free/start/` records the start time on the server → `/free/watch/` plays the video with no controls or seeking, then shows the poll → `/free/finish/`. The server checks that the view belongs to this browser session, that at least `AD_MIN_WATCH_SECONDS` have passed since the start, the device's daily cap and the campaign's budget. It then marks the view completed, adds one to the poll total, creates a one-off RADIUS login (`free<hex>` with a random password, `Session-Timeout` = free minutes, `Expiration`, and a `Calling-Station-Id` check so it only works from that device) and sends the browser to the router's `/login`, like a paid login. If anything fails the customer sees a short message and the M-Pesa page.
+**Flow:** `/free/` consent screen (sponsor, "Sponsored by" label, what is shared, a *Pay with M-Pesa instead* link) → `/free/start/` records the start time on the server → `/free/watch/` plays the video with no controls or seeking, then shows *Get 20 minutes free* → `/free/finish/`. The server checks that the view belongs to this browser session, that the video's length has passed since the start, the device's daily cap and the campaign's budget. It then marks the view completed, creates a one-off RADIUS login (`free<hex>` with a random password, `Session-Timeout` = free minutes, `Expiration`, and a `Calling-Station-Id` check so it only works from that device) and sends the browser to the router's `/login`, like a paid login. If anything fails the customer sees a short message and the M-Pesa page.
 
-**Choosing the ad:** active, in-date campaigns of active sponsors that target this site (no sites selected = every site), with at least one view's price left in the budget, and that this device has not completed within `AD_REPEAT_COOLDOWN_DAYS` (0 = never again). The one with the most budget left wins (random on a tie). An *exclusive* campaign hides the others at its sites while it has budget. If nothing is eligible, only M-Pesa is offered.
+**Choosing the ad:** active, in-date campaigns with an uploaded video of 30 s or less of active sponsors that target this site (no sites selected = every site), with at least one view's price left in the budget, and that this device has not completed within `AD_REPEAT_COOLDOWN_DAYS` (0 = never again). The one with the most budget left wins (random on a tie). An *exclusive* campaign hides the others at its sites while it has budget. If nothing is eligible, only M-Pesa is offered.
 
 **Settings** (`.env`):
 
@@ -148,33 +148,30 @@ Customers without M-Pesa can watch a short sponsor video, answer one poll questi
 | `AD_DEVICE_HASH_KEY` | `DJANGO_SECRET_KEY` | Secret for the MAC hash. Set your own (`openssl rand -hex 32`); changing it resets caps and seen-ads history |
 | `FREE_SESSIONS_PER_DEVICE_PER_DAY` | 2 | Completed ads per device per day (local time) |
 | `AD_REPEAT_COOLDOWN_DAYS` | 7 | Days before the same campaign is shown to a device again; 0 = never |
-| `AD_MAX_VIDEO_SECONDS` | 30 | Uploaded videos longer than this (plus 1 s for encoder rounding) are refused in the admin |
+| `AD_MAX_VIDEO_SECONDS` | 30 | Videos longer than this (plus 1 s for encoder rounding) are refused in the admin and never shown |
 | `AD_VIDEO_WARN_MB` | 5 | Uploads above this size are accepted with a warning |
-| `AD_MIN_WATCH_SECONDS` | 30 | Minimum time between start and poll answer, checked on the server |
-| `AD_VIEW_RETENTION_DAYS` | 60 | Ad view rows are deleted after this; poll totals are kept |
+| `AD_VIEW_RETENTION_DAYS` | 60 | Ad view rows are deleted after this |
 | `AD_SITE_HOURLY_THRESHOLD` | 60 | Completed views per site per hour; views above it are flagged and not billed |
-| `MIN_REPORT_GROUP` | 5 | Poll report cells under this are shown as `<5` |
 | `AD_FREE_RATE_LIMIT` | empty | Optional speed for free sessions, e.g. `1M/2M` |
 | `AD_BIND_LOGIN_TO_MAC` | true | Free login only works from the device that watched |
 | `SERVE_MEDIA` | `DJANGO_DEBUG` | Let Django serve `/media/` (development only) |
 
-**Video files.** Uploads are stored in `media/ads/` in the stack folder (bind-mounted into the backend at `/app/media`). Before the first upload create the folder for the container's user: `sudo install -d -o 1000 -g 1000 media` in the stack folder. nginx serves `/media/` itself (it handles the Range requests phones need for video): set the `alias` path in `nginx/hotspot.conf` to your stack folder, copy the file to `/etc/nginx/sites-available/` again and `sudo nginx -t && sudo systemctl reload nginx`. Uploads up to 50 MB pass nginx, but keep ads short and small (about 30 s, H.264 MP4, a few MB) because customers load them over the hotspot. The portal domain is already in the walled garden; a campaign that uses a **video URL** on another host needs that host added too (`/ip hotspot walled-garden add dst-host=<host>`). For local development set `DJANGO_DEBUG=true` or `SERVE_MEDIA=true`.
+**Video files.** Uploads are stored in `media/ads/` in the stack folder (bind-mounted into the backend at `/app/media`). Before the first upload create the folder for the container's user: `sudo install -d -o 1000 -g 1000 media` in the stack folder. nginx serves `/media/` itself (it handles the Range requests phones need for video): set the `alias` path in `nginx/hotspot.conf` to your stack folder, copy the file to `/etc/nginx/sites-available/` again and `sudo nginx -t && sudo systemctl reload nginx`. Uploads up to 50 MB pass nginx, but keep ads short and small (about 30 s, H.264 MP4, a few MB) because customers load them over the hotspot. For local development set `DJANGO_DEBUG=true` or `SERVE_MEDIA=true`.
 
-**Video length check.** When a video is uploaded, Django reads its length from the MP4 header (pure Python, no ffmpeg) and refuses it if it is longer than `AD_MAX_VIDEO_SECONDS`, e.g. "This video is 6 min 12 s. Ads must be 30 s or shorter; trim it first." Only `.mp4`, `.m4v` and `.mov` are accepted, and a file whose length can't be read is refused. The length and size are shown on the campaign page and list. A **video URL is not checked**: make sure it is short yourself. To trim a video to 30 s: `ffmpeg -ss 0 -t 30 -i in.mp4 -vf scale=-2:480 -c:v libx264 -crf 28 -preset slow -c:a aac -b:a 96k -movflags +faststart ad.mp4`. Videos uploaded before this check have no length recorded; upload them again to have them checked.
+**Video length check.** When a video is uploaded, Django reads its length from the MP4 header (pure Python, no ffmpeg) and refuses it if it is longer than `AD_MAX_VIDEO_SECONDS`: "Video must be 30 seconds or shorter. This one is 6 min 12 s; trim it first." Only `.mp4`, `.m4v` and `.mov` are accepted, and a file whose length can't be read is refused. The length and size are shown on the campaign page and list. Video links are no longer accepted, because their length can't be checked: campaigns need an uploaded video. To trim a video to 30 s: `ffmpeg -ss 0 -t 30 -i in.mp4 -vf scale=-2:480 -c:v libx264 -crf 28 -preset slow -c:a aac -b:a 96k -movflags +faststart ad.mp4`. Videos uploaded before this check have no length recorded and are not shown; upload them again.
 
-On the watch page, if the video can't load the customer sees "The ad couldn't load" with *Try again* and the M-Pesa option (no poll is shown for an ad that didn't play). If the browser blocks autoplay (some phones, the Mac and iPhone login window) a *Tap to play* button covers the video. The server's start time is still what decides when the poll counts.
+On the watch page, if the video can't load the customer sees "The ad couldn't load" with *Try again* and the M-Pesa option (no free minutes for an ad that didn't play). If the browser blocks autoplay (some phones, the Mac and iPhone login window) a *Tap to play* button covers the video. The server's start time is still what decides when the free minutes are given.
 
 **Create a campaign** (Admin → Sponsored WiFi):
 1. **Sponsors** → add the sponsor (name, contact, kind: political, brand, NGO or county).
-2. **Campaigns** → add: sponsor, title, optional "Sponsored by" label, video upload or URL, poll question with its options (inline), budget and price per view in KES, free minutes, start and optional end, and sites (none = all). Save.
-3. The campaign page shows completed views, unique devices, completion rate (completed / started), flagged views, spend and remaining budget, and links to the **poll report** (answers by site and day) and its **CSV**.
+2. **Campaigns** → add: sponsor, title, optional "Sponsored by" label, video upload, budget and price per view in KES, free minutes, start and optional end, and sites (none = all). Save.
+3. The campaign page shows completed views, unique devices, completion rate (completed / started), flagged views, spend and remaining budget.
 
 Spend counts completed views that are not flagged. Budget is checked when a view finishes, under a lock, so it is not overspent; a customer who was watching when the budget ran out is told so and offered M-Pesa.
 
 **Privacy:**
 - The raw MAC is never stored by the ads app: devices are known only by `HMAC-SHA256(AD_DEVICE_HASH_KEY, MAC)`. While a free login is live (its minutes, then up to a minute for cleanup) the MAC is in `radcheck` as the `Calling-Station-Id` check, and the router reports it in `radacct` as for every login.
-- Poll answers are stored only as counters per campaign, option, site and day (`PollTally`). Nothing links an answer to a device, an ad view or a login; free logins are not linked to ad views either.
-- The report hides any count under `MIN_REPORT_GROUP`, including row and overall totals. Sponsors get totals only. Note that comparing published totals can sometimes narrow down a hidden cell, so share the report with care for small sites.
+- Free logins are not linked to ad views. Polls are no longer asked; answers from earlier campaigns stay in the database as totals only (`PollTally`).
 - Ad views are deleted after `AD_VIEW_RETENTION_DAYS`.
 - The router's MAC parameter can be typed into a URL, so it is only used for caps and no-repeat, never to identify a customer, and the free login is bound to it on the RADIUS side.
 

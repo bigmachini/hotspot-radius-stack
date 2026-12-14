@@ -12,14 +12,14 @@ import secrets
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
-from django.db import IntegrityError, connection, transaction
+from django.db import connection, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.radius import coa
 from apps.radius.services import deprovision_user, provision_free_user
 
-from .models import AdView, Campaign, FreeAccess, PollOption, PollTally
+from .models import AdView, Campaign, FreeAccess
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,9 @@ def eligible_campaigns(router, dhash: str, now=None):
     qs = (Campaign.objects.with_stats()
           .filter(is_active=True, sponsor__is_active=True, starts_at__lte=now)
           .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-          .filter(remaining__gte=F("price_per_view_kes")))
+          .filter(remaining__gte=F("price_per_view_kes"))
+          # Only uploaded videos whose length was checked: 30 s or shorter (1 s grace for rounding).
+          .exclude(video="").filter(video_seconds__lte=settings.AD_MAX_VIDEO_SECONDS + 1))
     # Targeting through a subquery, so the routers join can't multiply the view counts.
     targeted = Campaign.routers.through.objects.values("campaign_id")
     untargeted = ~Q(pk__in=targeted)
@@ -112,21 +114,8 @@ def _site_spiking(router, now) -> bool:
         >= settings.AD_SITE_HOURLY_THRESHOLD
 
 
-def increment_tally(campaign: Campaign, option: PollOption, router, date) -> None:
-    """Add one answer to the (campaign, option, site, day) counter. No device is recorded."""
-    lookup = dict(campaign=campaign, option=option, router=router, date=date)
-    updated = PollTally.objects.filter(**lookup).update(count=F("count") + 1)
-    if updated:
-        return
-    try:
-        with transaction.atomic():
-            PollTally.objects.create(count=1, **lookup)
-    except IntegrityError:  # another request created the row first
-        PollTally.objects.filter(**lookup).update(count=F("count") + 1)
-
-
-def finish_view(view: AdView, option: PollOption, mac: str) -> FreeAccess:
-    """Check and complete a view, count the poll answer and grant free access.
+def finish_view(view: AdView, mac: str) -> FreeAccess:
+    """Check and complete a view and grant free access.
 
     Raises Rejected("too_fast") without changing anything (they can wait and submit again).
     Other rejections mark the view rejected.
@@ -134,9 +123,8 @@ def finish_view(view: AdView, option: PollOption, mac: str) -> FreeAccess:
     now = timezone.now()
     if view.status != AdView.Status.STARTED:
         raise Rejected("used")
-    if option.campaign_id != view.campaign_id:
-        raise Rejected("bad_option")
-    if (now - view.started_at).total_seconds() < settings.AD_MIN_WATCH_SECONDS:
+    watch = view.campaign.watch_seconds or settings.AD_MAX_VIDEO_SECONDS
+    if (now - view.started_at).total_seconds() < watch:
         raise Rejected("too_fast")
     norm_mac = normalise_mac(mac)
     with transaction.atomic():
@@ -160,7 +148,6 @@ def finish_view(view: AdView, option: PollOption, mac: str) -> FreeAccess:
             view.completed_at = now
             view.flagged = _site_spiking(view.router, now)
             view.save(update_fields=["status", "completed_at", "flagged"])
-            increment_tally(campaign, option, view.router, timezone.localdate(now))
             access = grant_free_access(campaign.free_minutes, view.router, norm_mac)
     if reason:  # outside the transaction, so raising doesn't roll the rejection back
         AdView.objects.filter(pk=view.pk, status=AdView.Status.STARTED).update(

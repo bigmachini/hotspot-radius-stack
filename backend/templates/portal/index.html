@@ -108,7 +108,7 @@
 {% if free_offer %}
 <div class="free" id="free-offer">
   <div><strong>No M-Pesa right now?</strong><br><span class="muted">Get {{ free_offer.free_minutes }} min free. {{ free_offer.label }}</span></div>
-  <a class="button" href="{% url 'ads-offer' %}" id="free-btn">Watch {{ ad_seconds }}s ad</a>
+  <a class="button" href="{% url 'ads-offer' %}" id="free-btn">Watch {{ free_offer.watch_seconds }}s ad</a>
 </div>
 {% endif %}
 

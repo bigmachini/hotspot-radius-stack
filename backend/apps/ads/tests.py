@@ -11,8 +11,7 @@ from apps.radius.models import RadCheck, RadReply
 from apps.routers.models import Router
 
 from . import services
-from .models import AdView, Campaign, FreeAccess, PollOption, PollTally, Sponsor
-from .report import poll_report
+from .models import AdView, Campaign, FreeAccess, Sponsor
 
 MAC = "aa:bb:cc:dd:ee:01"
 MAC2 = "AA-BB-CC-DD-EE-02"
@@ -26,13 +25,10 @@ class AdsTestCase(TestCase):
         self.dhash = services.device_hash(MAC)
 
     def campaign(self, title="Drink water", budget="100", price="1", **kw):
-        c = Campaign.objects.create(sponsor=self.sponsor, title=title, video_url="https://wifi.example/a.mp4",
-                                    poll_question="Do you drink water?", budget_kes=Decimal(budget),
-                                    price_per_view_kes=Decimal(price),
-                                    starts_at=timezone.now() - timedelta(days=30), **kw)
-        PollOption.objects.create(campaign=c, text="Yes", order=1)
-        PollOption.objects.create(campaign=c, text="No", order=2)
-        return c
+        kw = {"video": "ads/a.mp4", "video_seconds": 30, **kw}
+        return Campaign.objects.create(sponsor=self.sponsor, title=title, budget_kes=Decimal(budget),
+                                       price_per_view_kes=Decimal(price),
+                                       starts_at=timezone.now() - timedelta(days=30), **kw)
 
     def completed_view(self, campaign, dhash=None, ago=timedelta(0), router=None, flagged=False):
         when = timezone.now() - ago
@@ -116,7 +112,7 @@ class SelectionTests(AdsTestCase):
         self.assertEqual(Campaign.objects.with_stats().get(pk=c.pk).remaining, Decimal("2"))
 
 
-@override_settings(FREE_SESSIONS_PER_DEVICE_PER_DAY=2, AD_MIN_WATCH_SECONDS=30, AD_REPEAT_COOLDOWN_DAYS=7)
+@override_settings(FREE_SESSIONS_PER_DEVICE_PER_DAY=2, AD_REPEAT_COOLDOWN_DAYS=7)
 @mock.patch("apps.ads.services.coa.disconnect_everywhere")
 class FinishTests(AdsTestCase):
     def test_daily_cap(self, _coa):
@@ -128,11 +124,10 @@ class FinishTests(AdsTestCase):
         self.assertIsNone(services.pick_campaign(self.router, self.dhash))
         view = self.started_view(c)  # started before the cap was hit
         with self.assertRaises(services.Rejected) as ctx:
-            services.finish_view(view, c.options.first(), MAC)
+            services.finish_view(view, MAC)
         self.assertEqual(ctx.exception.code, "cap")
         view.refresh_from_db()
         self.assertEqual(view.status, AdView.Status.REJECTED)
-        self.assertFalse(PollTally.objects.exists())
 
     def test_yesterdays_views_do_not_count_toward_cap(self, _coa):
         a, b = self.campaign("A"), self.campaign("B")
@@ -144,40 +139,43 @@ class FinishTests(AdsTestCase):
         c = self.campaign()
         view = self.started_view(c, seconds_ago=5)
         with self.assertRaises(services.Rejected) as ctx:
-            services.finish_view(view, c.options.first(), MAC)
+            services.finish_view(view, MAC)
         self.assertEqual(ctx.exception.code, "too_fast")
         view.refresh_from_db()
         self.assertEqual(view.status, AdView.Status.STARTED)  # can still finish after waiting
         self.assertFalse(FreeAccess.objects.exists())
-        self.assertFalse(PollTally.objects.exists())
+
+    def test_watch_time_is_the_video_length(self, _coa):
+        c = self.campaign(video_seconds=11.2)
+        self.assertEqual(c.watch_seconds, 12)
+        with self.assertRaises(services.Rejected):
+            services.finish_view(self.started_view(c, seconds_ago=10), MAC)
+        self.assertTrue(services.finish_view(self.started_view(c, mac=MAC2, seconds_ago=13), MAC2))
+
+    def test_only_checked_videos_up_to_30s_are_shown(self, _coa):
+        self.campaign("Link only", video="", video_url="https://wifi.example/a.mp4", video_seconds=None)
+        self.campaign("Never measured", video_seconds=None)
+        self.campaign("Too long", video_seconds=45)
+        self.assertIsNone(services.pick_campaign(self.router, self.dhash))
+        ok = self.campaign("Short", video_seconds=30.8)
+        self.assertEqual(services.pick_campaign(self.router, self.dhash), ok)
 
     def test_other_device_cannot_finish_view(self, _coa):
         c = self.campaign()
         view = self.started_view(c, mac=MAC)
         with self.assertRaises(services.Rejected) as ctx:
-            services.finish_view(view, c.options.first(), MAC2)
+            services.finish_view(view, MAC2)
         self.assertEqual(ctx.exception.code, "device")
 
     def test_view_cannot_be_finished_twice(self, _coa):
         c = self.campaign()
         view = self.started_view(c)
-        services.finish_view(view, c.options.first(), MAC)
+        services.finish_view(view, MAC)
         with self.assertRaises(services.Rejected) as ctx:
-            services.finish_view(view, c.options.first(), MAC)
+            services.finish_view(view, MAC)
         self.assertEqual(ctx.exception.code, "used")
 
-    def test_poll_tally_increments_without_device_link(self, _coa):
-        c = self.campaign()
-        yes, no = c.options.all()
-        services.finish_view(self.started_view(c, mac=MAC), yes, MAC)
-        services.finish_view(self.started_view(c, mac=MAC2), yes, MAC2)
-        services.finish_view(self.started_view(c, mac="AA:BB:CC:DD:EE:03"), no, "AA:BB:CC:DD:EE:03")
-        self.assertEqual(PollTally.objects.get(option=yes).count, 2)
-        self.assertEqual(PollTally.objects.get(option=no).count, 1)
-        self.assertEqual(PollTally.objects.get(option=yes).router, self.router)
-        # Structural guarantee: nothing ties an answer to a device or a view.
-        tally_fields = {f.name for f in PollTally._meta.get_fields()}
-        self.assertEqual(tally_fields, {"id", "campaign", "option", "router", "date", "count"})
+    def test_nothing_links_a_view_to_a_device_or_login(self, _coa):
         view_fields = {f.name for f in AdView._meta.get_fields()}
         self.assertFalse(view_fields & {"option", "answer", "mac", "mac_address", "ip"})
         self.assertFalse({f.name for f in FreeAccess._meta.get_fields()} & {"view", "adview", "device_hash"})
@@ -185,16 +183,16 @@ class FinishTests(AdsTestCase):
     def test_budget_exhaustion_stops_campaign(self, _coa):
         c = self.campaign(budget="2", price="2")
         first, second = self.started_view(c, mac=MAC), self.started_view(c, mac=MAC2)
-        services.finish_view(first, c.options.first(), MAC)
+        services.finish_view(first, MAC)
         self.assertEqual(c.remaining_kes, Decimal("0"))
         self.assertIsNone(services.pick_campaign(self.router, services.device_hash(MAC2)))
         with self.assertRaises(services.Rejected) as ctx:
-            services.finish_view(second, c.options.first(), MAC2)
+            services.finish_view(second, MAC2)
         self.assertEqual(ctx.exception.code, "budget")
 
     def test_grant_creates_radius_login_bound_to_mac(self, _coa):
         c = self.campaign(free_minutes=20)
-        access = services.finish_view(self.started_view(c), c.options.first(), MAC)
+        access = services.finish_view(self.started_view(c), MAC)
         checks = dict(RadCheck.objects.filter(username=access.username).values_list("attribute", "value"))
         self.assertEqual(checks["Cleartext-Password"], access.password)
         self.assertEqual(checks["Calling-Station-Id"], "AA:BB:CC:DD:EE:01")
@@ -208,14 +206,14 @@ class FinishTests(AdsTestCase):
         c = self.campaign(budget="100", price="1")
         self.completed_view(c, dhash="a" * 64)
         self.completed_view(c, dhash="b" * 64)
-        services.finish_view(self.started_view(c), c.options.first(), MAC)
+        services.finish_view(self.started_view(c), MAC)
         view = AdView.objects.get(device_hash=self.dhash)
         self.assertTrue(view.flagged)
         self.assertEqual(c.spent_kes, Decimal("2"))
 
     def test_expired_free_access_is_removed(self, coa_mock):
         c = self.campaign()
-        access = services.finish_view(self.started_view(c), c.options.first(), MAC)
+        access = services.finish_view(self.started_view(c), MAC)
         FreeAccess.objects.filter(pk=access.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(services.end_expired_free_access(), 1)
@@ -223,62 +221,39 @@ class FinishTests(AdsTestCase):
         coa_mock.assert_called_once_with(access.username)
 
     @override_settings(AD_VIEW_RETENTION_DAYS=60)
-    def test_old_views_are_purged_but_tallies_kept(self, _coa):
+    def test_old_views_are_purged(self, _coa):
         c = self.campaign()
-        services.finish_view(self.started_view(c), c.options.first(), MAC)
+        services.finish_view(self.started_view(c), MAC)
         self.completed_view(c, dhash="o" * 64, ago=timedelta(days=61))
         self.assertEqual(services.purge_old_views(), 1)
         self.assertEqual(AdView.objects.count(), 1)
-        self.assertEqual(PollTally.objects.get().count, 1)
 
 
-@override_settings(MIN_REPORT_GROUP=5)
-class ReportTests(AdsTestCase):
-    def test_report_hides_small_cells(self):
+class CampaignAdminTests(AdsTestCase):
+    def test_no_poll_fields_or_report(self):
         c = self.campaign()
-        yes, no = c.options.all()
-        today = timezone.localdate()
-        PollTally.objects.create(campaign=c, option=yes, router=self.router, date=today, count=7)
-        PollTally.objects.create(campaign=c, option=no, router=self.router, date=today, count=3)
-        PollTally.objects.create(campaign=c, option=yes, router=self.other_router, date=today, count=2)
-        report = poll_report(c)
-        self.assertEqual(report["headers"], ["Site", "Day", "Yes", "No", "Total"])
-        rows = {r[0]: r for r in report["rows"]}
-        self.assertEqual(rows["shop1"][2:], [7, "<5", 10])
-        self.assertEqual(rows["shop2"][2:], ["<5", 0, "<5"])
-        self.assertEqual(report["totals"][2:], [9, "<5", 12])
-
-    def test_admin_report_and_csv(self):
-        c = self.campaign()
-        yes = c.options.first()
-        PollTally.objects.create(campaign=c, option=yes, router=self.router, date=timezone.localdate(), count=4)
         self.client.force_login(User.objects.create_superuser("boss", "boss@example.test", "pw-for-tests-only"))
-        url = reverse("admin:ads_campaign_report", args=[c.pk])
-        html = self.client.get(url).content.decode()
-        self.assertIn("Answers by site and day", html)
-        csv_text = self.client.get(url, {"format": "csv"}).content.decode()
-        self.assertIn("shop1", csv_text)
-        self.assertIn("<5", csv_text)
-        self.assertNotIn(",4,", csv_text)
-        change = self.client.get(reverse("admin:ads_campaign_change", args=[c.pk]))
-        self.assertEqual(change.status_code, 200)
-        self.assertIn("Completion rate", change.content.decode())
+        html = self.client.get(reverse("admin:ads_campaign_change", args=[c.pk])).content.decode()
+        self.assertIn("Completion rate", html)
+        for gone in ("Poll", "poll_question", "options-TOTAL_FORMS", "video_url"):
+            self.assertNotIn(gone, html)
 
 
-@override_settings(AD_MIN_WATCH_SECONDS=30, FREE_SESSIONS_PER_DEVICE_PER_DAY=2)
+@override_settings(FREE_SESSIONS_PER_DEVICE_PER_DAY=2)
 @mock.patch("apps.ads.services.coa.disconnect_everywhere")
 class PortalFlowTests(AdsTestCase):
     params = {"mac": MAC, "router": "shop1", "link_login": "http://10.5.0.1/login", "ip": "10.5.0.20"}
 
     def test_full_flow_logs_in_via_router(self, _coa):
-        c = self.campaign(free_minutes=20)
+        self.campaign(free_minutes=20)
         html = self.client.get("/", self.params).content.decode()
         self.assertIn("Watch 30s ad", html)
         self.assertIn("Pay with M-Pesa", html)
         consent = self.client.get("/free/").content.decode()
         self.assertIn("Sponsored by Acme Water", consent)
         self.assertIn("Pay with M-Pesa instead", consent)
-        self.assertIn("total number of answers", consent)
+        self.assertIn("Watch a 30-second ad", consent)
+        self.assertNotIn("question", consent)
         resp = self.client.post("/free/start/")
         self.assertRedirects(resp, "/free/watch/", fetch_redirect_response=False)
         view = AdView.objects.get()
@@ -286,19 +261,19 @@ class PortalFlowTests(AdsTestCase):
         watch = self.client.get("/free/watch/").content.decode()
         self.assertIn("a.mp4", watch)
         self.assertNotRegex(watch, r"<video[^>]*\scontrols[\s>=]")
+        self.assertIn('data-wait="30"', watch)
+        self.assertNotIn("question", watch)
         # Too fast: stays on the watch page, nothing granted.
-        yes = c.options.first()
-        resp = self.client.post("/free/finish/", {"option": yes.pk})
+        resp = self.client.post("/free/finish/")
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(FreeAccess.objects.exists())
         AdView.objects.filter(pk=view.pk).update(started_at=timezone.now() - timedelta(seconds=31))
-        resp = self.client.post("/free/finish/", {"option": yes.pk})
+        resp = self.client.post("/free/finish/")
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(resp["Location"].startswith("http://10.5.0.1/login?username=free"))
         self.assertIn("dst=https%3A%2F%2Fwww.google.com%2F", resp["Location"])
-        self.assertEqual(PollTally.objects.get().count, 1)
         # The session's view is used up: finishing again doesn't grant again.
-        resp = self.client.post("/free/finish/", {"option": yes.pk})
+        resp = self.client.post("/free/finish/")
         self.assertEqual(resp["Location"], "/")
         self.assertEqual(FreeAccess.objects.count(), 1)
 
@@ -316,7 +291,7 @@ class PortalFlowTests(AdsTestCase):
         self.client.post("/free/start/")
         self.completed_view(c, dhash="z" * 64)  # someone else uses the last of the budget
         AdView.objects.filter(device_hash=self.dhash).update(started_at=timezone.now() - timedelta(seconds=40))
-        resp = self.client.post("/free/finish/", {"option": c.options.first().pk})
+        resp = self.client.post("/free/finish/")
         self.assertEqual(resp["Location"], "/")
         html = self.client.get("/").content.decode()
         self.assertIn("sponsored session has just ended", html)
@@ -365,7 +340,7 @@ class VideoLengthTests(AdsTestCase):
 
     def upload_campaign(self, data: bytes, name="ad.mp4"):
         from django.core.files.uploadedfile import SimpleUploadedFile
-        return Campaign(sponsor=self.sponsor, title="Upload", poll_question="Q?", budget_kes=10,
+        return Campaign(sponsor=self.sponsor, title="Upload", budget_kes=10,
                         price_per_view_kes=1, video=SimpleUploadedFile(name, data, "video/mp4"))
 
     @override_settings(AD_MAX_VIDEO_SECONDS=30)
@@ -382,7 +357,7 @@ class VideoLengthTests(AdsTestCase):
         with self.assertRaises(ValidationError) as ctx:
             self.upload_campaign(fake_mp4(372, moov_last=True)).full_clean()
         self.assertEqual(ctx.exception.message_dict["video"],
-                         ["This video is 6 min 12 s. Ads must be 30 s or shorter; trim it first."])
+                         ["Video must be 30 seconds or shorter. This one is 6 min 12 s; trim it first."])
         with self.assertRaises(ValidationError):
             self.upload_campaign(fake_mp4(32)).full_clean()
 
@@ -405,17 +380,14 @@ class VideoLengthTests(AdsTestCase):
         with tempfile.TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
             def post(data):
                 return self.client.post(reverse("admin:ads_campaign_add"), {
-                    "sponsor": self.sponsor.pk, "title": "Admin upload", "poll_question": "Q?",
+                    "sponsor": self.sponsor.pk, "title": "Admin upload",
                     "video": SimpleUploadedFile("ad.mp4", data, "video/mp4"),
                     "budget_kes": "10", "price_per_view_kes": "1", "free_minutes": "20",
                     "starts_at_0": now.strftime("%Y-%m-%d"), "starts_at_1": now.strftime("%H:%M:%S"),
                     "is_active": "on",
-                    "options-TOTAL_FORMS": "1", "options-INITIAL_FORMS": "0",
-                    "options-MIN_NUM_FORMS": "0", "options-MAX_NUM_FORMS": "1000",
-                    "options-0-text": "Yes", "options-0-order": "1",
                 }, follow=True)
             resp = post(fake_mp4(372))
-            self.assertContains(resp, "This video is 6 min 12 s")
+            self.assertContains(resp, "Video must be 30 seconds or shorter. This one is 6 min 12 s")
             self.assertFalse(Campaign.objects.filter(title="Admin upload").exists())
             resp = post(fake_mp4(20))
             c = Campaign.objects.get(title="Admin upload")
@@ -424,7 +396,6 @@ class VideoLengthTests(AdsTestCase):
             self.assertContains(self.client.get(reverse("admin:ads_campaign_changelist")), "20 s")
 
 
-@override_settings(AD_MIN_WATCH_SECONDS=30)
 class WatchPageTests(AdsTestCase):
     def test_watch_page_has_error_message_and_tap_to_play(self):
         self.campaign()

@@ -65,7 +65,7 @@ def _portal_context(request, hs, form=None):
 def _render_index(request, hs, form=None):
     from apps.ads.views import free_offer_available  # apps.ads imports this module
     context = _portal_context(request, hs, form)
-    context.update(free_offer=free_offer_available(hs), ad_seconds=settings.AD_MIN_WATCH_SECONDS)
+    context.update(free_offer=free_offer_available(hs))
     return render(request, "portal/index.html", context)
 
 

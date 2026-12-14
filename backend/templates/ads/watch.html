@@ -18,27 +18,21 @@
 <button type="button" class="secondary" id="sound">Tap for sound</button>
 <p class="muted" id="countdown" data-wait="{{ wait_seconds }}"></p>
 
-<form method="post" action="{% url 'ads-finish' %}" class="card" id="poll" {% if wait_seconds %}hidden{% endif %}>
+<form method="post" action="{% url 'ads-finish' %}" id="done" {% if wait_seconds %}hidden{% endif %}>
   {% csrf_token %}
-  <p><strong>{{ campaign.poll_question }}</strong></p>
-  {% for choice in form.option %}
-  <label class="plan"><span>{{ choice.tag }} {{ choice.choice_label }}</span></label>
-  {% endfor %}
-  {% if form.option.errors %}<p class="err">{{ form.option.errors|striptags }}</p>{% endif %}
-  <button type="submit" id="poll-btn">Get {{ campaign.free_minutes }} minutes free</button>
-  <p class="muted">Only totals per answer are shared with {{ campaign.sponsor.name }}.</p>
+  <button type="submit" id="done-btn">Get {{ campaign.free_minutes }} minutes free</button>
 </form>
 <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 <script>
-  const v = document.getElementById("ad"), poll = document.getElementById("poll"),
+  const v = document.getElementById("ad"), done = document.getElementById("done"),
         cd = document.getElementById("countdown");
   // Keep playback from jumping ahead (the server checks the time anyway).
   let watched = 0;
   v.addEventListener("timeupdate", () => { if (!v.seeking && v.currentTime > watched) watched = v.currentTime; });
   v.addEventListener("seeking", () => { if (v.currentTime > watched + 0.5) v.currentTime = watched; });
-  v.addEventListener("pause", () => { if (!v.ended && poll.hidden) v.play().catch(() => {}); });
+  v.addEventListener("pause", () => { if (!v.ended && done.hidden) v.play().catch(() => {}); });
   // Autoplay blocked (some phones, the Mac/iPhone login window): show a big Tap to play.
-  // The server's own timer decides when the poll counts, so this only affects what's shown.
+  // The server's own timer decides when the free minutes are given, so this only affects what's shown.
   const tapPlay = document.getElementById("tap-play");
   const start = () => v.play().then(() => { tapPlay.hidden = true; }).catch(() => { tapPlay.hidden = false; });
   tapPlay.onclick = start;
@@ -48,8 +42,8 @@
   // The video file can't be fetched or decoded: say so instead of a black box.
   let adFailed = false;
   const failed = () => {
-    adFailed = true;  // no poll for an ad nobody saw (the sponsor would pay for it)
-    poll.hidden = true;
+    adFailed = true;  // no free minutes for an ad nobody saw (the sponsor would pay for it)
+    done.hidden = true;
     cd.textContent = "";
     document.getElementById("ad-error").hidden = false;
     tapPlay.hidden = true;
@@ -63,18 +57,18 @@
   const tick = () => {
     if (adFailed) return;
     if (left <= 0) {
-      poll.hidden = false; cd.textContent = "Thanks for watching. Answer below to connect.";
+      done.hidden = false; cd.textContent = "Thanks for watching.";
       return;
     }
-    cd.textContent = `Your question appears in ${left}s…`;
+    cd.textContent = `Your free WiFi is ready in ${left}s…`;
     left -= 1;
     setTimeout(tick, 1000);
   };
   tick();
-  poll.addEventListener("submit", (ev) => {
-    if (poll.dataset.sent) { ev.preventDefault(); return; }
-    poll.dataset.sent = "1";
-    const b = document.getElementById("poll-btn"); b.disabled = true; b.textContent = "Connecting…";
+  done.addEventListener("submit", (ev) => {
+    if (done.dataset.sent) { ev.preventDefault(); return; }
+    done.dataset.sent = "1";
+    const b = document.getElementById("done-btn"); b.disabled = true; b.textContent = "Connecting…";
   });
 </script>
 {% endblock %}

@@ -246,16 +246,14 @@ SUPPORT_PHONE = env("SUPPORT_PHONE", "").strip()
 AD_DEVICE_HASH_KEY = env("AD_DEVICE_HASH_KEY", "") or SECRET_KEY
 FREE_SESSIONS_PER_DEVICE_PER_DAY = int(env("FREE_SESSIONS_PER_DEVICE_PER_DAY", "2"))
 AD_REPEAT_COOLDOWN_DAYS = int(env("AD_REPEAT_COOLDOWN_DAYS", "7"))   # 0 = never show a campaign twice
-AD_MIN_WATCH_SECONDS = int(env("AD_MIN_WATCH_SECONDS", "30"))
-# Uploaded ad videos longer than this (plus 1 s grace) are refused in the admin.
+# Ad videos longer than this (plus 1 s grace) are refused in the admin and never shown.
+# Customers watch the whole video (its own length) before getting the free minutes.
 AD_MAX_VIDEO_SECONDS = int(env("AD_MAX_VIDEO_SECONDS", "30"))
 # Uploads above this many MB are accepted with a warning (slow hotspot links).
 AD_VIDEO_WARN_MB = float(env("AD_VIDEO_WARN_MB", "5"))
 AD_VIEW_RETENTION_DAYS = int(env("AD_VIEW_RETENTION_DAYS", "60"))
 # Completed views per site per hour above which new views are flagged and not billed.
 AD_SITE_HOURLY_THRESHOLD = int(env("AD_SITE_HOURLY_THRESHOLD", "60"))
-# Poll report cells with fewer answers than this are hidden.
-MIN_REPORT_GROUP = int(env("MIN_REPORT_GROUP", "5"))
 # Free logins only work from the MAC that watched the ad (RADIUS Calling-Station-Id check).
 AD_BIND_LOGIN_TO_MAC = env_bool("AD_BIND_LOGIN_TO_MAC", True)
 # Optional speed limit for free sessions, e.g. 1M/2M. Empty: none.
