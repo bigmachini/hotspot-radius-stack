@@ -100,8 +100,11 @@ class SiteManagerTests(TestCase):
 
     def test_sidebar_hides_pages_they_cannot_open(self):
         html = self.client.get(reverse("admin:index")).content.decode()
-        self.assertIn(reverse("admin:payments_payment_changelist"), html)
-        for hidden in ("payments_mpesacallback", "radius_radacct", "auth_user", "ads_campaign"):
+        for shown in ("payments_payment", "monitoring_alert", "monitoring_routercheck"):
+            self.assertIn(reverse(f"admin:{shown}_changelist"), html)
+        self.assertRegex(html, r'href="/admin/"[^>]*>\s*<span[^>]*>\s*dashboard\s*</span>')
+        for hidden in ("payments_mpesacallback", "radius_radacct", "auth_user", "ads_campaign",
+                       "monitoring_report"):
             self.assertNotIn(reverse(f"admin:{hidden}_changelist"), html)
         self.assertEqual(self.client.get(reverse("admin:radius_radacct_changelist")).status_code, 403)
 

@@ -291,8 +291,8 @@ from django.urls import reverse_lazy  # noqa: E402
 def _nav(title, icon, url_name):
     item = {"title": title, "icon": icon, "link": reverse_lazy(url_name)}
     # "admin:payments_payment_changelist": shown only to staff who may view payments.
-    app_model = url_name.removeprefix("admin:").removesuffix("_changelist")
-    if app_model != url_name:
+    if url_name.startswith("admin:") and url_name.endswith("_changelist"):
+        app_model = url_name.removeprefix("admin:").removesuffix("_changelist")
         app, _, model = app_model.partition("_")
         item["permission"] = lambda request: request.user.has_perm(f"{app}.view_{model}")
     return item
