@@ -6,10 +6,12 @@ time to send an interim update. settle_outages() then credits it, or holds it fo
 decide when every router went down together (more likely the server or VPN than the sites).
 """
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.customers.models import Subscription
@@ -75,11 +77,37 @@ def _all_routers_down(outage: Outage) -> bool:
     return others > 0
 
 
-def _kept_session(sub: Subscription, outage: Outage) -> bool:
-    """The router kept them logged in through the outage (a session from before it reported after it)."""
-    return RadAcct.objects.filter(username=sub.radius_username, nasipaddress=outage.router.tunnel_ip,
-                                  acctstarttime__lte=outage.started_at,
-                                  acctupdatetime__gt=outage.ended_at).exists()
+def _bytes(qs):
+    return qs.annotate(total=Coalesce(F("acctinputoctets"), 0) + Coalesce(F("acctoutputoctets"), 0))
+
+
+def snapshot_sessions(router, check: RouterCheck) -> None:
+    """On the first failed check: what the router last reported for each open session."""
+    rows = _bytes(RadAcct.objects.filter(nasipaddress=router.tunnel_ip, acctstoptime__isnull=True))
+    check.sessions = {r.acctuniqueid: [r.total, (r.acctupdatetime or r.acctstarttime).isoformat()]
+                      for r in rows if r.acctstarttime}
+    check.save(update_fields=["sessions"])
+
+
+def _had_internet(sub: Subscription, outage: Outage) -> bool:
+    """A session from before the outage that the router reported again afterwards, and that kept
+    moving data in between: they were browsing (e.g. only the VPN dropped). A session that stayed
+    open but moved almost nothing had no internet, and is credited like everyone else."""
+    after = _bytes(RadAcct.objects.filter(username=sub.radius_username, nasipaddress=outage.router.tunnel_ip,
+                                          acctstarttime__lte=outage.started_at,
+                                          acctupdatetime__gt=outage.ended_at))
+    snap = (RouterCheck.objects.filter(router=outage.router, checked_at__gt=outage.started_at,
+                                       checked_at__lt=outage.ended_at, sessions__isnull=False)
+            .order_by("checked_at").first())
+    limit = settings.MONITOR["OUTAGE_MAX_KB_PER_MIN"] * 1024
+    for row in after:
+        before = (snap.sessions or {}).get(row.acctuniqueid) if snap else None
+        if not before:
+            continue  # nothing to compare with: credit them
+        minutes = (row.acctupdatetime - datetime.fromisoformat(before[1])).total_seconds() / 60
+        if minutes > 0 and (row.total - before[0]) / minutes >= limit:
+            return True
+    return False
 
 
 @transaction.atomic
@@ -97,7 +125,7 @@ def give_time_back(outage: Outage) -> list[TimeCredit]:
             .order_by("-expires_at"))
     done = set()
     for sub in subs:
-        if sub.customer_id in done or _kept_session(sub, outage):
+        if sub.customer_id in done or _had_internet(sub, outage):
             continue
         done.add(sub.customer_id)
         lost = min(min(sub.expires_at, outage.ended_at) - outage.started_at, sub.plan.duration)

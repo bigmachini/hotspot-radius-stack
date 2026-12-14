@@ -201,8 +201,10 @@ after 10 minutes or more (last answered check to first answered check; drops les
 count as one; a stretch with no checks at all, e.g. the worker was down, is not an outage), the server waits
 10 minutes and then adds the lost time to every paid package bought at that router that was running when it
 went down: the part of the outage inside the package, at most the package's length. Packages that ended
-during the outage are reopened. Customers whose session stayed open through the outage (the router reported
-it again afterwards) get nothing, and data limits don't change. On their first portal visit afterwards,
+during the outage are reopened. A customer whose session stayed open through the outage is credited only if
+it moved almost no data meanwhile (under `OUTAGE_MAX_KB_PER_MIN`, 50 KB a minute, between the router's
+last report before and first report after): the internet line was down. If data kept flowing, only the VPN
+dropped and they weren't cut off. Data limits don't change. On their first portal visit afterwards,
 credited customers see one line saying so ("power cut" when the router restarted). You get an email. If
 every router that was up stopped answering at once, it's probably the server or VPN, so nothing is added:
 you get an email, and **Give time back** in the admin adds it by hand. **Undo** takes one outage's time back.

@@ -62,6 +62,8 @@ class Rules:
     # --- the rules ---
     def run(self):
         if not self.check.reachable:
+            if not self.history or self.history[0].reachable:
+                outages.snapshot_sessions(self.router, self.check)
             self.offline()
             return
         if self.history and not self.history[0].reachable:

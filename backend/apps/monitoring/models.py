@@ -22,6 +22,9 @@ class RouterCheck(models.Model):
     # so alerts compare them with the previous check.
     radius_timeouts = models.PositiveIntegerField("login server timeouts", null=True, blank=True)
     radius_rejects = models.PositiveIntegerField("logins refused", null=True, blank=True)
+    # On the first failed check of an outage: the router's open sessions as last reported,
+    # {acctuniqueid: [bytes, "update time"]}, to tell afterwards whether data kept flowing.
+    sessions = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-checked_at"]
