@@ -65,6 +65,7 @@
   {% for m in messages %}<p class="card {% if m.tags == 'error' %}err{% endif %}">{{ m }}</p>{% endfor %}
   {% block content %}{% endblock %}
 </main>
-<footer>{% if support_phone %}<span class="care">Need help? Call customer care <a href="tel:{{ support_tel }}">{{ support_phone }}</a></span>{% endif %}Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a> · <a href="https://play.google.com/store/apps/details?id=com.kredoh.app&amp;hl=en" target="_blank" rel="noopener">Get the Kredoh app</a></footer>
+<footer>{% if support_phone or support_email %}<span class="care" id="care">Need help? Customer care:
+  {% if support_phone %}<a href="tel:{{ support_tel }}">{{ support_phone }}</a>{% endif %}{% if support_phone and support_email %} · {% endif %}{% if support_email %}<a href="mailto:{{ support_email }}">{{ support_email }}</a>{% endif %}</span>{% endif %}Kredoh WiFi · <a href="{% url 'portal-me' %}">My package</a> · <a href="https://play.google.com/store/apps/details?id=com.kredoh.app&amp;hl=en" target="_blank" rel="noopener">Get the Kredoh app</a></footer>
 </body>
 </html>

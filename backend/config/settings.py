@@ -238,7 +238,9 @@ HOTSPOT_LOGIN_URL = env("HOTSPOT_LOGIN_URL", "http://login.kredoh.com/login")
 # Where customers land after logging in ("Start browsing" on the router page).
 AFTER_LOGIN_URL = env("AFTER_LOGIN_URL", "https://www.google.com/")
 # Customer care number shown on the portal, e.g. 0712 345 678. Empty hides the line.
-SUPPORT_PHONE = env("SUPPORT_PHONE", "").strip()
+# and email, shown in the portal footer. Set either to an empty value in .env to hide it.
+SUPPORT_PHONE = env("SUPPORT_PHONE", "+254753242124").strip()
+SUPPORT_EMAIL = env("SUPPORT_EMAIL", "info@bigmachini.net").strip()
 
 # --- Sponsored free WiFi (apps.ads) ---
 # Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so

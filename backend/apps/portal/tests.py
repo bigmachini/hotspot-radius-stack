@@ -543,3 +543,30 @@ class RefusedLoginTests(TestCase):
 
     def test_no_message_without_an_error(self):
         self.assertEqual(self.page("")[1], [])
+
+
+class CustomerCareTests(TestCase):
+    def pages(self):
+        from apps.payments.models import Payment
+        plan = Plan.objects.create(name="1 Hour", slug="cc1", price_kes=10, duration_minutes=60)
+        payment = Payment.objects.create(phone="254711234567", plan=plan, amount=10, status=Payment.Status.PENDING)
+        session = self.client.session
+        session["payments"] = [payment.pk]
+        session.save()
+        return [self.client.get(p).content.decode() for p in ("/", "/me/", f"/wait/{payment.pk}/")]
+
+    def test_phone_and_email_on_bundles_status_and_payment_pages(self):
+        for html in self.pages():
+            self.assertIn('<a href="tel:+254753242124">0753 242 124</a>', html)
+            self.assertIn('<a href="mailto:info@bigmachini.net">info@bigmachini.net</a>', html)
+
+    @override_settings(SUPPORT_PHONE="", SUPPORT_EMAIL="")
+    def test_hidden_when_both_empty(self):
+        for html in self.pages():
+            self.assertNotIn('id="care"', html)
+
+    @override_settings(SUPPORT_PHONE="")
+    def test_email_only(self):
+        html = self.pages()[0]
+        self.assertIn("mailto:info@bigmachini.net", html)
+        self.assertNotIn("tel:", html[html.index('id="care"'):html.index("</footer>")])

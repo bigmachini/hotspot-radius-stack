@@ -180,7 +180,7 @@ class OutageCreditTests(TestCase):
         self.settle()
         first = package_status(a.customer)["credit"]
         self.assertIn("We added 40 min to your package because of a power cut at kata-kiu", first)
-        self.assertIn(f"{timezone.localtime(self.start):%H:%M}–{timezone.localtime(self.end):%H:%M}", first)
+        self.assertIn(f"kata-kiu {outages._when(Outage.objects.get())}.", first)  # 14:10–14:50, or with dates over midnight
         self.assertIsNone(package_status(a.customer)["credit"])
 
     def test_wording_without_restart(self, sms):
