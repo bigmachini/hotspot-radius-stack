@@ -97,6 +97,7 @@ def _portal_context(request, hs, form=None):
     if form is None:
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": _plans_with_prices(hs), "hs": hs,
+            "welcome_bonus": settings.NEW_CUSTOMER_BONUS_MINUTES,
             "can_buy": _buying_router(request, hs)[0], "hotspot_expired": _hotspot_expired(hs),
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
@@ -195,7 +196,7 @@ def status(request, pk):
         hs = request.session.get(SESSION_KEY, {})
         data.update(username=sub.radius_username, phone=display_format(sub.radius_username), pin=sub.radius_password,
                     expires=sub.expires_at.isoformat(),
-                    expires_text=f"{timezone.localtime(sub.expires_at):%a %d %b, %H:%M}", sms=bool(settings.SMS.get("PROVIDER")),
+                    expires_text=f"{timezone.localtime(sub.expires_at):%a %d %b, %H:%M}", bonus=sub.bonus_minutes, sms=bool(settings.SMS.get("PROVIDER")),
                     login_url=_router_login_url(hs, sub.radius_username, sub.radius_password))
         response = JsonResponse(data)
         me_cookie.remember(request, response, sub.customer)  # recognise this browser from now on

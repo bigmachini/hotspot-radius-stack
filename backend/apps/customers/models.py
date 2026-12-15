@@ -48,6 +48,9 @@ class Subscription(models.Model):
                                    blank=True, related_name="subscription")
     mac_address = models.CharField(max_length=17, blank=True)
     radius_password = models.CharField(max_length=32, default=new_pin)
+    bonus_minutes = models.PositiveSmallIntegerField(
+        default=0, verbose_name="Welcome bonus (min)",
+        help_text="Extra minutes given because this was the customer's first purchase")
     starts_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE,

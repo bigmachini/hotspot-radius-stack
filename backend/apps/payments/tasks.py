@@ -122,9 +122,12 @@ def receipt_text(sub, receipt: str = "") -> str:
                 f"Login: {local_format(sub.radius_username)}, PIN {sub.radius_password}. {end}")
 
     # Too long: leave out the reference (M-Pesa texts it too), then "Top up", then shorten the plan name.
+    # The welcome bonus is mentioned only where it fits beside what would be sent anyway.
+    bonus = f"+{sub.bonus_minutes} min welcome bonus. " if getattr(sub, "bonus_minutes", 0) else ""
     top_up = f"Top up: {link}/"
     for end in ([f"Ref {receipt}. {top_up}"] if receipt else []) + [top_up, link]:
         message = text(plan, end)
         if len(message) <= SMS_MAX_CHARS:
-            return message
+            with_bonus = text(plan, bonus + end)
+            return with_bonus if bonus and len(with_bonus) <= SMS_MAX_CHARS else message
     return text(plan[:max(SMS_MAX_CHARS - len(text("", link)), 0)].rstrip(), link)

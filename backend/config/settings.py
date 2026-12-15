@@ -242,6 +242,8 @@ AFTER_LOGIN_URL = env("AFTER_LOGIN_URL", "https://www.google.com/")
 # and email, shown in the portal footer. Set either to an empty value in .env to hide it.
 SUPPORT_PHONE = env("SUPPORT_PHONE", "+254753242124").strip()
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "info@bigmachini.net").strip()
+# Welcome bonus: extra minutes on a phone number's first paid package. 0 turns it off.
+NEW_CUSTOMER_BONUS_MINUTES = int(env("NEW_CUSTOMER_BONUS_MINUTES", "30"))
 # Only sell packages to phones that came through one of our hotspots: the router's login page
 # must have sent a router name matching an active router in the admin. Signed-in staff can always
 # buy (for testing). Off by default; run `manage.py check_router_names` before switching it on.

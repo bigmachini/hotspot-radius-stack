@@ -42,10 +42,25 @@ class CustomerAdmin(RouterScopedAdmin, ModelAdmin):
         return f"{sub.plan.name} until {timezone.localtime(sub.expires_at):%d %b %H:%M}" if sub else "-"
 
 
+class WelcomeBonusFilter(admin.SimpleListFilter):
+    title = "welcome bonus"
+    parameter_name = "bonus"
+
+    def lookups(self, request, model_admin):
+        return [("yes", "Got the welcome bonus"), ("no", "No bonus")]
+
+    def queryset(self, request, queryset):
+        if self.value() == "yes":
+            return queryset.filter(bonus_minutes__gt=0)
+        if self.value() == "no":
+            return queryset.filter(bonus_minutes=0)
+        return queryset
+
+
 @admin.register(Subscription)
 class SubscriptionAdmin(RouterScopedAdmin, ModelAdmin):
-    list_display = ("customer", "plan", "router", "starts_at", "expires_at", "status")
-    list_filter = ("status", "plan", "router")
+    list_display = ("customer", "plan", "router", "starts_at", "expires_at", "bonus_minutes", "status")
+    list_filter = ("status", "plan", "router", WelcomeBonusFilter)
     search_fields = ("customer__phone", "mac_address")
     date_hierarchy = "starts_at"
     raw_id_fields = ("customer", "payment")

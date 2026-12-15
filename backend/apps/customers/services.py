@@ -1,5 +1,7 @@
 import logging
+from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -9,6 +11,23 @@ from apps.radius.services import deprovision_user, provision_user
 from .models import Customer, Subscription
 
 log = logging.getLogger(__name__)
+
+
+def welcome_bonus_minutes(customer, payment) -> int:
+    """NEW_CUSTOMER_BONUS_MINUTES for a phone number's first paid package, else 0.
+
+    New = no earlier successful payment and no earlier package for this number.
+    """
+    from apps.payments.models import Payment
+
+    minutes = settings.NEW_CUSTOMER_BONUS_MINUTES
+    if minutes <= 0:
+        return 0
+    paid_before = (Payment.objects.filter(phone=payment.phone, status=Payment.Status.SUCCESS)
+                   .exclude(pk=payment.pk).exists())
+    if paid_before or customer.subscriptions.exists():
+        return 0
+    return minutes
 
 
 @transaction.atomic
@@ -23,6 +42,7 @@ def activate_from_payment(payment) -> Subscription:
         return existing
 
     customer, _ = Customer.objects.get_or_create(phone=payment.phone)
+    bonus = welcome_bonus_minutes(customer, payment)
     now = timezone.now()
     start_from = now
     current = (customer.subscriptions.select_for_update()
@@ -39,10 +59,12 @@ def activate_from_payment(payment) -> Subscription:
         payment=payment,
         mac_address=payment.mac_address,
         starts_at=now,
-        expires_at=start_from + payment.plan.duration,
+        expires_at=start_from + payment.plan.duration + timedelta(minutes=bonus),
+        bonus_minutes=bonus,
     )
     provision_user(sub.radius_username, sub.radius_password, sub.plan.radius_group, sub.expires_at)
-    log.info("Activated %s until %s", sub.radius_username, sub.expires_at)
+    log.info("Activated %s until %s%s", sub.radius_username, sub.expires_at,
+             f" (+{bonus} min welcome bonus)" if bonus else "")
     return sub
 
 
