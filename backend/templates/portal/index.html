@@ -81,11 +81,11 @@
   <div class="tile{% if p.is_popular %} popular{% endif %}">
     {% if p.is_popular %}<span class="tag">Most popular</span>{% endif %}
     <span class="name">{{ p.name }}</span>
-    <span class="price"><small>KES</small> {{ p.price_kes }}</span>
+    <span class="price"><small>KES</small> {{ p.price }}</span>
     <span class="meta">{{ p.devices }} device{{ p.devices|pluralize }}<br>{% if p.data_limit_mb %}{{ p.data_label }} data{% elif p.speed_label %}Up to {{ p.speed_label }}{% else %}Unlimited{% endif %}</span>
     {# Without JavaScript this submits the plan alone; the page comes back with the sheet open asking for the number. #}
     <button type="submit" class="buy" name="plan" value="{{ p.pk }}" formnovalidate
-      data-name="{{ p.name }}" data-price="{{ p.price_kes }}"{% if not can_buy %} disabled{% endif %}>Buy now</button>
+      data-name="{{ p.name }}" data-price="{{ p.price }}"{% if not can_buy %} disabled{% endif %}>Buy now</button>
   </div>
   {% endfor %}
   </div>
@@ -96,7 +96,7 @@
       <div class="sheet-head"><strong id="sheet-title">Pay with M-Pesa</strong>
         <button type="button" class="close" id="sheet-close" aria-label="Close">&times;</button></div>
       <div class="sheet-plan"><span id="sheet-name">{% for p in plans %}{% if p.pk|stringformat:"s" == form.plan.value|stringformat:"s" %}{{ p.name }}{% endif %}{% endfor %}</span>
-        <b id="sheet-price">{% for p in plans %}{% if p.pk|stringformat:"s" == form.plan.value|stringformat:"s" %}KES {{ p.price_kes }}{% endif %}{% endfor %}</b></div>
+        <b id="sheet-price">{% for p in plans %}{% if p.pk|stringformat:"s" == form.plan.value|stringformat:"s" %}KES {{ p.price }}{% endif %}{% endfor %}</b></div>
       <label for="id_phone">M-Pesa number</label>
       {{ form.phone }} <span class="err">{% if form.phone.value %}{{ form.phone.errors|striptags }}{% endif %}</span>
       <button type="submit" id="pay-btn">Pay with M-Pesa</button>

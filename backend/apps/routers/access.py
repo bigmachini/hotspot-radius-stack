@@ -13,7 +13,7 @@ MANAGER_ACTIONS: frozenset[str] = frozenset()
 MANAGER_VIEW_PERMISSIONS = [
     ("customers", "customer"), ("customers", "subscription"),
     ("payments", "payment"), ("payments", "smsmessage"),
-    ("plans", "plan"), ("routers", "router"),
+    ("plans", "plan"), ("plans", "planrouterprice"), ("routers", "router"),
     ("reports", "salesreport"), ("reports", "onlineuser"),
     ("monitoring", "alert"), ("monitoring", "routercheck"), ("monitoring", "outage"), ("monitoring", "timecredit"),
 ]

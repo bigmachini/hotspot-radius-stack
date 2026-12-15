@@ -27,12 +27,14 @@ def normalize_result_code(value) -> str:
     return str(value).strip()[:20]
 
 
-def start_payment(*, phone, plan, router=None, mac_address="") -> Payment:
+def start_payment(*, phone, plan, router=None, mac_address="", price_router=None) -> Payment:
+    """price_router: the router whose price applies (None = the package's default price)."""
+    amount = plan.price_for(price_router)
     payment = Payment.objects.create(
-        phone=phone, plan=plan, router=router, mac_address=mac_address, amount=plan.price_kes
+        phone=phone, plan=plan, router=router, mac_address=mac_address, amount=amount
     )
     try:
-        resp = daraja.stk_push(phone, plan.price_kes, f"WiFi {plan.slug}")
+        resp = daraja.stk_push(phone, amount, f"WiFi {plan.slug}")
     except Exception as exc:
         payment.status = Payment.Status.FAILED
         payment.result_desc = str(exc)[:255]

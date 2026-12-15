@@ -37,6 +37,16 @@ class Plan(models.Model):
     def __str__(self):
         return f"{self.name} (KES {self.price_kes})"
 
+    def price_for(self, router) -> int:
+        """What this package costs at a router: its own price there, else the default price."""
+        if router is None:
+            return self.price_kes
+        prices = getattr(self, "_router_prices", None)
+        if prices is None:  # not prefetched: one query
+            row = self.router_prices.filter(router=router).values_list("price_kes", flat=True).first()
+            return row if row is not None else self.price_kes
+        return next((rp.price_kes for rp in prices if rp.router_id == router.pk), self.price_kes)
+
     @property
     def radius_group(self) -> str:
         return f"plan_{self.slug}"
@@ -60,3 +70,19 @@ class Plan(models.Model):
     @property
     def duration(self) -> timedelta:
         return timedelta(minutes=self.duration_minutes)
+
+
+class PlanRouterPrice(models.Model):
+    """A package's price at one router. Routers without a row charge the package's default price."""
+    plan = models.ForeignKey(Plan, on_delete=models.CASCADE, related_name="router_prices")
+    router = models.ForeignKey("routers.Router", on_delete=models.CASCADE, related_name="plan_prices")
+    price_kes = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name="Price (KES)")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plan", "router"], name="one_price_per_plan_router")]
+        ordering = ["router__name"]
+        verbose_name = "price at a router"
+        verbose_name_plural = "prices per router"
+
+    def __str__(self):
+        return f"{self.plan.name} at {self.router}: KES {self.price_kes}"

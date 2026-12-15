@@ -78,11 +78,25 @@ def _hotspot_expired(hs) -> bool:
     return bool(hs.get("router") and hs.get("link_login")) and not _hotspot_is_recent(hs)
 
 
+def _price_router(hs):
+    """The router whose prices apply: the one the hotspot sent this browser from, within
+    HOTSPOT_PARAMS_MAX_AGE. Otherwise None, the packages' default prices."""
+    return router_by_identity(hs.get("router")) if _hotspot_is_recent(hs) else None
+
+
+def _plans_with_prices(hs):
+    router = _price_router(hs)
+    plans = list(Plan.objects.filter(is_active=True))
+    for p in plans:
+        p.price = p.price_for(router)
+    return plans
+
+
 def _portal_context(request, hs, form=None):
     customer = me_cookie.recognised(request)
     if form is None:
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
-    return {"form": form, "plans": Plan.objects.filter(is_active=True), "hs": hs,
+    return {"form": form, "plans": _plans_with_prices(hs), "hs": hs,
             "can_buy": _buying_router(request, hs)[0], "hotspot_expired": _hotspot_expired(hs),
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
@@ -151,7 +165,7 @@ def buy(request):
         return redirect("portal-index")
     try:
         payment = start_payment(phone=phone, plan=form.cleaned_data["plan"],
-                                router=router, mac_address=hs.get("mac", "")[:17])
+                                router=router, mac_address=hs.get("mac", "")[:17], price_router=_price_router(hs))
     except DarajaError as exc:
         cache.delete(f"stk-lock:{phone}")  # nothing was sent, so let them retry straight away
         log.warning("STK push failed: %s", exc)
