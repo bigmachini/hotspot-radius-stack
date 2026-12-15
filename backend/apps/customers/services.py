@@ -16,12 +16,13 @@ log = logging.getLogger(__name__)
 def welcome_bonus_minutes(customer, payment) -> int:
     """NEW_CUSTOMER_BONUS_MINUTES for a phone number's first paid package, else 0.
 
-    New = no earlier successful payment and no earlier package for this number.
+    New = no earlier successful payment and no earlier package for this number. Only packages up to
+    NEW_CUSTOMER_BONUS_MAX_PACKAGE_HOURS long qualify; a longer first package uses up the chance.
     """
     from apps.payments.models import Payment
 
     minutes = settings.NEW_CUSTOMER_BONUS_MINUTES
-    if minutes <= 0:
+    if minutes <= 0 or payment.plan.duration_minutes > settings.NEW_CUSTOMER_BONUS_MAX_PACKAGE_HOURS * 60:
         return 0
     paid_before = (Payment.objects.filter(phone=payment.phone, status=Payment.Status.SUCCESS)
                    .exclude(pk=payment.pk).exists())

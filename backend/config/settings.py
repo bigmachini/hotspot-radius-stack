@@ -244,6 +244,8 @@ SUPPORT_PHONE = env("SUPPORT_PHONE", "+254753242124").strip()
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "info@bigmachini.net").strip()
 # Welcome bonus: extra minutes on a phone number's first paid package. 0 turns it off.
 NEW_CUSTOMER_BONUS_MINUTES = int(env("NEW_CUSTOMER_BONUS_MINUTES", "30"))
+# Only packages up to this long get it (24 = up to 1 day; 7- and 30-day packages don't).
+NEW_CUSTOMER_BONUS_MAX_PACKAGE_HOURS = int(env("NEW_CUSTOMER_BONUS_MAX_PACKAGE_HOURS", "24"))
 # Only sell packages to phones that came through one of our hotspots: the router's login page
 # must have sent a router name matching an active router in the admin. Signed-in staff can always
 # buy (for testing). Off by default; run `manage.py check_router_names` before switching it on.

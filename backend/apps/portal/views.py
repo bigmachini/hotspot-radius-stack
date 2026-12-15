@@ -78,6 +78,15 @@ def _hotspot_expired(hs) -> bool:
     return bool(hs.get("router") and hs.get("link_login")) and not _hotspot_is_recent(hs)
 
 
+def _bonus_upto() -> str:
+    """Longest package that gets the welcome bonus, in words: "1 day", "12 hours"."""
+    hours = settings.NEW_CUSTOMER_BONUS_MAX_PACKAGE_HOURS
+    if hours % 24 == 0:
+        days = hours // 24
+        return f"{days} day{'s' if days != 1 else ''}"
+    return f"{hours} hour{'s' if hours != 1 else ''}"
+
+
 def _price_router(hs):
     """The router whose prices apply: the one the hotspot sent this browser from, within
     HOTSPOT_PARAMS_MAX_AGE. Otherwise None, the packages' default prices."""
@@ -98,6 +107,7 @@ def _portal_context(request, hs, form=None):
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": _plans_with_prices(hs), "hs": hs,
             "welcome_bonus": settings.NEW_CUSTOMER_BONUS_MINUTES,
+            "welcome_bonus_upto": _bonus_upto(),
             "can_buy": _buying_router(request, hs)[0], "hotspot_expired": _hotspot_expired(hs),
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}

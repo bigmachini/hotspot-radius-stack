@@ -49,6 +49,23 @@ class WelcomeBonusTests(TestCase):
                                checkout_request_id="ws_old")
         self.assertEqual(activate_from_payment(self.pay()).bonus_minutes, 0)
 
+    def test_long_packages_get_no_bonus_and_use_up_the_first_purchase(self, _prov):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            week = Plan.objects.create(name="7 Days", slug="wb7", price_kes=250, duration_minutes=7 * 24 * 60)
+        payment = self.pay()
+        payment.plan = week
+        payment.save()
+        self.assertEqual(activate_from_payment(payment).bonus_minutes, 0)
+        self.assertEqual(activate_from_payment(self.pay()).bonus_minutes, 0)  # no longer a first purchase
+
+    def test_a_day_long_package_still_qualifies(self, _prov):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            day = Plan.objects.create(name="24 Hours", slug="wb24", price_kes=50, duration_minutes=24 * 60)
+        payment = self.pay()
+        payment.plan = day
+        payment.save()
+        self.assertEqual(activate_from_payment(payment).bonus_minutes, 30)
+
     @override_settings(NEW_CUSTOMER_BONUS_MINUTES=0)
     def test_zero_turns_it_off(self, _prov):
         sub = activate_from_payment(self.pay())
@@ -71,7 +88,7 @@ class WelcomeBonusTests(TestCase):
 class WelcomeBonusPageTests(TestCase):
     def test_bundles_page_tells_new_visitors(self):
         html = self.client.get("/").content.decode()
-        self.assertIn("New here? Get 30 extra minutes on your first package.", html)
+        self.assertIn("New here? Get 30 extra minutes on your first package (up to 1 day).", html)
 
     @override_settings(NEW_CUSTOMER_BONUS_MINUTES=0)
     def test_hidden_when_off(self):

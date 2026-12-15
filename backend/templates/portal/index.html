@@ -66,7 +66,7 @@
     {% if me %}<h2>{% if me.active %}Top up{% else %}Buy WiFi{% endif %}</h2>{% else %}<h1>Choose a package</h1>{% endif %}
     <span class="muted">Pay with M-Pesa</span>
   </div>
-{% if not me and welcome_bonus %}<p class="note" id="welcome-bonus">New here? Get {{ welcome_bonus }} extra minutes on your first package.</p>{% endif %}
+{% if not me and welcome_bonus %}<p class="note" id="welcome-bonus">New here? Get {{ welcome_bonus }} extra minutes on your first package (up to {{ welcome_bonus_upto }}).</p>{% endif %}
 {% if plans and not can_buy %}
 <div class="card" id="need-hotspot">
   <p><strong>{% if hotspot_expired %}Reconnect to the Kredoh WiFi and try again.{% else %}Connect to a Kredoh WiFi hotspot to buy.{% endif %}</strong></p>
