@@ -62,13 +62,15 @@ class RouterAssignmentTests(TestCase):
         html = self.client.get(reverse("admin:routers_router_changelist")).content.decode()
         self.assertIn("None (add them on each package)", html)
 
-    def test_migration_lists_every_active_package_at_every_active_router(self):
+    def test_migration_lists_unassigned_packages_everywhere_and_keeps_set_up_ones(self):
         PlanRouterPrice.objects.all().delete()
+        # Set up for one router on purpose: stays there only.
         PlanRouterPrice.objects.create(plan=self.hour, router=self.kata, price_kes=15)
         Router.objects.create(name="old", wg_peer_name="old", tunnel_ip="10.8.0.10", is_active=False)
         migration = import_module("apps.plans.migrations.0007_assign_plans_to_routers")
         migration.assign(django_apps, None)
         pairs = set(PlanRouterPrice.objects.filter(plan__slug__startswith="ra")
                     .values_list("plan__slug", "router__name"))
-        self.assertEqual(pairs, {("ra1", "kata-kiu"), ("ra24", "kata-kiu"), ("ra1", "new-site"), ("ra24", "new-site")})
-        self.assertEqual(PlanRouterPrice.objects.get(plan=self.hour, router=self.kata).price_kes, 15)  # kept
+        # The package with no rows goes to every active router; the set-up one is untouched.
+        self.assertEqual(pairs, {("ra1", "kata-kiu"), ("ra24", "kata-kiu"), ("ra24", "new-site")})
+        self.assertEqual(PlanRouterPrice.objects.get(plan=self.hour, router=self.kata).price_kes, 15)
