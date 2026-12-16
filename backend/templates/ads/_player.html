@@ -14,6 +14,7 @@
   <p><strong>The ad couldn't load.</strong></p>
   <p class="muted">Check that you're connected to the WiFi and try again, or buy a package with M-Pesa.</p>
   <a class="button" href="{% if playing %}{% url 'ads-watch' %}{% else %}{% url 'ads-offer' %}{% endif %}">Try again</a>
+  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 </div>
 <button type="button" class="secondary" id="sound" hidden>Tap for sound</button>
 <p class="muted" id="countdown"></p>
@@ -50,11 +51,22 @@ window.adPlayer = (() => {
   // The countdown only runs while the ad is actually playing.
   const tick = () => {
     if (failed || stopped) return;
-    if (left <= 0) { done.hidden = false; cd.textContent = "Thanks for watching."; return; }
+    if (left <= 0) { finish(); return; }
     cd.textContent = `Your free WiFi is ready in ${left}s…`;
     if (!v.paused || v.ended) left -= 1;
     setTimeout(tick, 1000);
   };
+  // Watched: claim the free minutes straight away. The button stays as a fallback.
+  const finish = () => {
+    done.hidden = false; cd.textContent = "Thanks for watching. Connecting you…";
+    if (done.dataset.sent) return;
+    done.dataset.sent = "1";
+    const b = document.getElementById("done-btn"); b.disabled = true; b.textContent = "Connecting…";
+    done.submit();
+    // If the page hasn't moved on in 15 s, let the customer try the button.
+    setTimeout(() => { delete done.dataset.sent; b.disabled = false; b.textContent = b.dataset.label; }, 15000);
+  };
+  document.getElementById("done-btn").dataset.label = document.getElementById("done-btn").textContent;
   done.addEventListener("submit", (ev) => {
     if (done.dataset.sent) { ev.preventDefault(); return; }
     done.dataset.sent = "1";

@@ -428,3 +428,16 @@ class WatchPageTests(AdsTestCase):
         self.assertEqual(resp.json(), {"ok": False, "next": "/"})
         self.assertFalse(AdView.objects.exists())
         self.assertContains(self.client.get("/"), "Please start again")
+
+    def test_mpesa_only_before_the_ad_and_minutes_claimed_automatically(self):
+        self.campaign()
+        self.client.get("/", {"mac": MAC, "router": "shop1"})
+        offer = self.client.get("/free/").content.decode()
+        before_player = offer.split('id="player"')[0]
+        self.assertIn("Pay with M-Pesa instead", before_player)  # on the consent card
+        self.client.post("/free/start/")
+        watch = self.client.get("/free/watch/").content.decode()
+        # Once watching, M-Pesa is offered only inside the "couldn't load" box.
+        self.assertEqual(watch.count("Pay with M-Pesa instead"), 1)
+        self.assertLess(watch.index('id="ad-error"'), watch.index("Pay with M-Pesa instead"))
+        self.assertIn("done.submit()", watch)

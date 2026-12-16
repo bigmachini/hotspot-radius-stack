@@ -13,10 +13,10 @@
     {% csrf_token %}
     <button type="submit" id="start-btn">Watch the ad</button>
   </form>
+  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 </div>
 </div>
 {% include "ads/_player.html" with playing=False %}
-<a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 <script>
   const f = document.getElementById("start-form");
   f.addEventListener("submit", (ev) => {
