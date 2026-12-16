@@ -7,7 +7,7 @@ authenticates them against FreeRADIUS.
 """
 import logging
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from urllib.parse import urlencode, urlparse
 
 from django.conf import settings
@@ -43,7 +43,27 @@ def _remember_router_params(request):
     return request.session.get(SESSION_KEY, {})
 
 
-def _router_login_url(hs: dict, username: str, password: str) -> str | None:
+FREE_KEY = "free_wifi"
+
+
+def remember_free_wifi(request, expires_at) -> None:
+    """After an ad claim: let /me show the free time left in this browser (no phone or PIN)."""
+    request.session[FREE_KEY] = expires_at.timestamp()
+
+
+def _free_wifi(request) -> dict | None:
+    until = request.session.get(FREE_KEY)
+    if not until:
+        return None
+    left = until - time.time()
+    if left <= 0:
+        request.session.pop(FREE_KEY, None)
+        return None
+    return {"minutes_left": max(1, round(left / 60)),
+            "until": datetime.fromtimestamp(until, tz=dt_timezone.utc)}
+
+
+def _router_login_url(hs: dict, username: str, password: str, dst: str | None = None) -> str | None:
     # The router's own login link if we have it, else the configured hotspot login page.
     link = hs.get("link_login", "") or settings.HOTSPOT_LOGIN_URL
     parsed = urlparse(link)
@@ -52,7 +72,7 @@ def _router_login_url(hs: dict, username: str, password: str) -> str | None:
         return None
     # Always land on AFTER_LOGIN_URL: the router's dst is usually a phone's captive-portal
     # check URL (connectivitycheck, captive.apple.com and so on), which makes no sense to show.
-    return f"{link}?{urlencode({'username': username, 'password': password, 'dst': settings.AFTER_LOGIN_URL})}"
+    return f"{link}?{urlencode({'username': username, 'password': password, 'dst': dst or settings.AFTER_LOGIN_URL})}"
 
 
 def _hotspot_is_recent(hs) -> bool:
@@ -281,9 +301,10 @@ def me(request):
         me_cookie.remember(request, response, sub.customer)
         return response
     customer = me_cookie.recognised(request)
+    free = _free_wifi(request)
     if not customer:
-        return render(request, "portal/me.html", {"relogin": ReloginForm()})
-    return render(request, "portal/me.html", {"me": me_cookie.package_status(customer),
+        return render(request, "portal/me.html", {"relogin": ReloginForm(), "free": free})
+    return render(request, "portal/me.html", {"me": me_cookie.package_status(customer), "free": free,
                                              "hs": request.session.get(SESSION_KEY, {})})
 
 

@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.portal.views import SESSION_KEY, _remember_router_params, _router_login_url
+from apps.portal.views import SESSION_KEY, _remember_router_params, _router_login_url, remember_free_wifi
 from apps.routers.services import router_by_identity
 
 from . import services
@@ -148,7 +148,9 @@ def finish(request):
         log.info("Ad view %s rejected: %s", view.pk, exc.code)
         return _reject(request, exc.code)
     request.session.pop(VIEW_KEY, None)
-    url = _router_login_url(hs, access.username, access.password)
+    remember_free_wifi(request, access.expires_at)
+    # Land on "My package", which shows the free time left (in the same browser, so no PIN needed).
+    url = _router_login_url(hs, access.username, access.password, request.build_absolute_uri(reverse("portal-me")))
     if url:
         log.info("Free access %s: sending to router login", access.username)
         return redirect(url)

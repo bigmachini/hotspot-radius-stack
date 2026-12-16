@@ -271,7 +271,10 @@ class PortalFlowTests(AdsTestCase):
         resp = self.client.post("/free/finish/")
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(resp["Location"].startswith("http://10.5.0.1/login?username=free"))
-        self.assertIn("dst=https%3A%2F%2Fwww.google.com%2F", resp["Location"])
+        self.assertIn("dst=http%3A%2F%2Ftestserver%2Fme%2F", resp["Location"])  # lands on My package
+        # My package shows the free time left in this browser, without a phone or PIN.
+        me = self.client.get("/me/").content.decode()
+        self.assertIn("Free WiFi from the ad: 20 min left", me)
         # The session's view is used up: finishing again doesn't grant again.
         resp = self.client.post("/free/finish/")
         self.assertEqual(resp["Location"], "/")
@@ -441,3 +444,16 @@ class WatchPageTests(AdsTestCase):
         self.assertEqual(watch.count("Pay with M-Pesa instead"), 1)
         self.assertLess(watch.index('id="ad-error"'), watch.index("Pay with M-Pesa instead"))
         self.assertIn("done.submit()", watch)
+
+class FreeTimeOnMyPackageTests(AdsTestCase):
+    def test_other_browsers_get_an_explanation(self):
+        html = self.client.get("/me/").content.decode()
+        self.assertNotIn('id="free-wifi"', html)
+        self.assertIn("Free WiFi from an ad has no PIN", html)
+
+    def test_expired_free_time_is_not_shown(self):
+        session = self.client.session
+        session["free_wifi"] = timezone.now().timestamp() - 5
+        session.save()
+        html = self.client.get("/me/").content.decode()
+        self.assertNotIn('id="free-wifi"', html)
