@@ -54,7 +54,9 @@ class Plan(models.Model):
         ordering = ["sort_order", "price_kes"]
 
     def __str__(self):
-        return f"{self.name} (KES {self.price_kes})"
+        # Name only: the price depends on the router (PlanRouterPrice), and admin lists such as
+        # Payments put this beside the amount actually charged.
+        return self.name
 
     def router_row(self, router):
         """This package's row for a router (its own price, speed or data cap there), or None."""

@@ -82,3 +82,15 @@ class RouterPriceAdminTests(TestCase):
         page = self.client.get(reverse("admin:plans_plan_change", args=[self.plan.pk])).content.decode()
         self.assertNotIn("router-1", page)
         self.assertNotIn('name="router_prices-0-price_kes"', page)  # read-only
+
+
+class PlanNameTests(TestCase):
+    def test_payments_list_shows_the_charged_amount_not_the_default_price(self):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            plan = Plan.objects.create(name="1 Hour", slug="pn1", price_kes=10, duration_minutes=60)
+        Payment.objects.create(phone="254711000999", plan=plan, amount=5, status=Payment.Status.SUCCESS,
+                               checkout_request_id="ws_pn1")
+        self.assertEqual(str(plan), "1 Hour")
+        self.client.force_login(User.objects.create_superuser("boss", password="pw-for-tests-only"))
+        html = self.client.get(reverse("admin:payments_payment_changelist")).content.decode()
+        self.assertNotIn("KES 10", html)
