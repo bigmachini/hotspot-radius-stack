@@ -1,0 +1,70 @@
+{# The ad player, used by the consent page (starts on the "Watch the ad" tap) and the watch page. #}
+<style>[hidden]{display:none!important}</style>
+<div id="player" {% if not playing %}hidden{% endif %}>
+<p class="muted sponsor-label" style="margin:14px 0 6px">{{ campaign.label }}</p>
+<div class="card" style="padding:0;overflow:hidden;position:relative">
+  {# No controls: the ad can't be skipped or seeked. #}
+  <button type="button" id="tap-play" hidden
+          style="position:absolute;inset:0;margin:0;width:100%;border-radius:0;background:rgba(24,12,53,.55);font-size:1.2rem;z-index:2">&#9654; Tap to play</button>
+  <video id="ad" src="{{ campaign.video_src }}" playsinline webkit-playsinline
+         {% if playing %}autoplay muted preload="auto"{% else %}preload="metadata"{% endif %}
+         disablepictureinpicture controlslist="nodownload noplaybackrate" style="display:block;width:100%;background:#000"></video>
+</div>
+<div class="card err" id="ad-error" hidden>
+  <p><strong>The ad couldn't load.</strong></p>
+  <p class="muted">Check that you're connected to the WiFi and try again, or buy a package with M-Pesa.</p>
+  <a class="button" href="{% if playing %}{% url 'ads-watch' %}{% else %}{% url 'ads-offer' %}{% endif %}">Try again</a>
+</div>
+<button type="button" class="secondary" id="sound" hidden>Tap for sound</button>
+<p class="muted" id="countdown"></p>
+
+<form method="post" action="{% url 'ads-finish' %}" id="done" hidden>
+  {% csrf_token %}
+  <button type="submit" id="done-btn">Get {{ campaign.free_minutes }} minutes free</button>
+</form>
+</div>
+<script>
+window.adPlayer = (() => {
+  const v = document.getElementById("ad"), done = document.getElementById("done"),
+        cd = document.getElementById("countdown"), tapPlay = document.getElementById("tap-play"),
+        sound = document.getElementById("sound");
+  let watched = 0, left = null, failed = false, stopped = false;
+  // Keep playback from jumping ahead or pausing (the server checks the time anyway).
+  v.addEventListener("timeupdate", () => { if (!v.seeking && v.currentTime > watched) watched = v.currentTime; });
+  v.addEventListener("seeking", () => { if (v.currentTime > watched + 0.5) v.currentTime = watched; });
+  v.addEventListener("pause", () => { if (!stopped && !v.ended && done.hidden && left !== null) v.play().catch(() => {}); });
+  // Playback refused (autoplay blocked): a big Tap to play, never by default.
+  const play = () => v.play().then(() => { tapPlay.hidden = true; }).catch(() => { if (!failed) tapPlay.hidden = false; });
+  tapPlay.onclick = play;
+  v.addEventListener("click", play);
+  v.addEventListener("playing", () => { tapPlay.hidden = true; sound.hidden = !v.muted; });
+  sound.onclick = () => { v.muted = false; sound.hidden = true; v.play().catch(() => {}); };
+  // The video file can't be fetched or decoded: say so instead of a black box.
+  const fail = () => {
+    failed = true;  // no free minutes for an ad nobody saw (the sponsor would pay for it)
+    done.hidden = true; cd.textContent = ""; tapPlay.hidden = true; sound.hidden = true;
+    document.getElementById("ad-error").hidden = false;
+  };
+  v.addEventListener("error", fail);
+  if (v.error) fail();
+  // The countdown only runs while the ad is actually playing.
+  const tick = () => {
+    if (failed || stopped) return;
+    if (left <= 0) { done.hidden = false; cd.textContent = "Thanks for watching."; return; }
+    cd.textContent = `Your free WiFi is ready in ${left}s…`;
+    if (!v.paused || v.ended) left -= 1;
+    setTimeout(tick, 1000);
+  };
+  done.addEventListener("submit", (ev) => {
+    if (done.dataset.sent) { ev.preventDefault(); return; }
+    done.dataset.sent = "1";
+    const b = document.getElementById("done-btn"); b.disabled = true; b.textContent = "Connecting…";
+  });
+  return {
+    video: v, play,
+    failed: () => failed,
+    begin(wait) { if (left === null) { left = wait; tick(); } },
+    stop() { stopped = true; v.pause(); },
+  };
+})();
+</script>

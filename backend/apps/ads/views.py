@@ -9,7 +9,9 @@ import logging
 
 from django.conf import settings
 from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -72,7 +74,23 @@ def offer(request):
 
 @require_POST
 def start(request):
-    """The customer agreed: record the start time on the server."""
+    """The customer agreed: record the start time on the server.
+
+    The consent page sends this with fetch (header X-Ad-Start) while the video is already
+    playing, so it starts with the tap itself: phones and the Mac/iPhone WiFi login window
+    don't autoplay video on a freshly opened page. That call gets JSON instead of a redirect;
+    a refusal's message stays in the session for the page it sends the customer to.
+    """
+    resp = _start(request)
+    if request.headers.get("X-Ad-Start") != "1":
+        return resp
+    view = _own_view(request)
+    if resp["Location"] == reverse("ads-watch") and view:
+        return JsonResponse({"ok": True, "wait": _wait_seconds(view)})
+    return JsonResponse({"ok": False, "next": resp["Location"]})
+
+
+def _start(request):
     hs = request.session.get(SESSION_KEY, {})
     dhash = services.device_hash(hs.get("mac", ""))
     if not dhash:
@@ -96,12 +114,15 @@ def _own_view(request) -> AdView | None:
     return AdView.objects.select_related("campaign__sponsor").filter(pk=pk).first() if pk else None
 
 
-def _watch_page(request, view, status=200):
+def _wait_seconds(view) -> int:
     elapsed = (timezone.now() - view.started_at).total_seconds()
     watch = view.campaign.watch_seconds or settings.AD_MAX_VIDEO_SECONDS
+    return max(int(watch - elapsed + 0.999), 0)
+
+
+def _watch_page(request, view, status=200):
     return render(request, "ads/watch.html", {
-        "view": view, "campaign": view.campaign,
-        "wait_seconds": max(int(watch - elapsed + 0.999), 0),
+        "view": view, "campaign": view.campaign, "wait_seconds": _wait_seconds(view),
     }, status=status)
 
 

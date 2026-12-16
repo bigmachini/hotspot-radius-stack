@@ -261,7 +261,7 @@ class PortalFlowTests(AdsTestCase):
         watch = self.client.get("/free/watch/").content.decode()
         self.assertIn("a.mp4", watch)
         self.assertNotRegex(watch, r"<video[^>]*\scontrols[\s>=]")
-        self.assertIn('data-wait="30"', watch)
+        self.assertIn("adPlayer.begin(30)", watch)
         self.assertNotIn("question", watch)
         # Too fast: stays on the watch page, nothing granted.
         resp = self.client.post("/free/finish/")
@@ -406,3 +406,25 @@ class WatchPageTests(AdsTestCase):
         self.assertIn("The ad couldn't load.", html)
         self.assertIn("Tap to play", html)
         self.assertIn("Pay with M-Pesa instead", html)
+
+    def test_consent_page_starts_the_video_in_the_tap(self):
+        self.campaign()
+        self.client.get("/", {"mac": MAC, "router": "shop1"})
+        html = self.client.get("/free/").content.decode()
+        self.assertIn('id="ad"', html)
+        self.assertIn("a.mp4", html)
+        self.assertIn("webkit-playsinline", html)
+        self.assertNotRegex(html, r"<video[^>]*\sautoplay")  # nothing plays before consent
+        resp = self.client.post("/free/start/", HTTP_X_AD_START="1")
+        self.assertEqual(resp.json(), {"ok": True, "wait": 30})
+        self.assertEqual(AdView.objects.count(), 1)
+        watch = self.client.get("/free/watch/").content.decode()  # reload still works
+        self.assertIn("adPlayer.begin(30)", watch)
+        self.assertRegex(watch, r"<video[^>]*\sautoplay")
+
+    def test_refused_start_by_fetch_keeps_the_message(self):
+        self.client.get("/", {"mac": MAC, "router": "shop1"})
+        resp = self.client.post("/free/start/", HTTP_X_AD_START="1")
+        self.assertEqual(resp.json(), {"ok": False, "next": "/"})
+        self.assertFalse(AdView.objects.exists())
+        self.assertContains(self.client.get("/"), "Please start again")

@@ -1,6 +1,7 @@
 {% extends "portal/base.html" %}
 {% block title %}Free WiFi · Kredoh WiFi{% endblock %}
 {% block content %}
+<div id="offer">
 <h1>Free WiFi</h1>
 <div class="card ok">
   <p class="muted sponsor-label">{{ campaign.label }}</p>
@@ -12,14 +13,33 @@
     {% csrf_token %}
     <button type="submit" id="start-btn">Watch the ad</button>
   </form>
-  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 </div>
+</div>
+{% include "ads/_player.html" with playing=False %}
+<a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
 <script>
   const f = document.getElementById("start-form");
   f.addEventListener("submit", (ev) => {
     if (f.dataset.sent) { ev.preventDefault(); return; }
     f.dataset.sent = "1";
     document.getElementById("start-btn").disabled = true;
+    if (!window.fetch || !window.adPlayer) return;  // plain form post to the watch page
+    ev.preventDefault();
+    // Start the video inside this tap, with sound: a new page can't autoplay in the
+    // WiFi login window. The server's own clock still decides when the minutes are earned.
+    const P = adPlayer, v = P.video;
+    document.getElementById("offer").hidden = true;
+    document.getElementById("player").hidden = false;
+    if (P.failed()) return;  // shows "The ad couldn't load"; no view is started
+    v.muted = false;
+    v.play().catch(() => { v.muted = true; P.play(); });
+    fetch(f.action, {method: "POST", body: new FormData(f), headers: {"X-Ad-Start": "1"}, credentials: "same-origin"})
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((d) => {
+        if (!d.ok) { P.stop(); window.location.href = d.next; return; }
+        P.begin(d.wait);
+      })
+      .catch(() => { P.stop(); window.location.href = "{% url 'ads-watch' %}"; });
   });
 </script>
 {% endblock %}
