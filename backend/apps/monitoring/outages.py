@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.customers.models import Subscription
-from apps.radius.services import provision_user
+from apps.customers.services import provision_subscription
 
 from . import notify
 from .models import Outage, RouterCheck, TimeCredit
@@ -103,7 +103,7 @@ def give_time_back(outage: Outage) -> list[TimeCredit]:
         target.expires_at = max(before, now) + timedelta(minutes=minutes)
         target.status = Subscription.Status.ACTIVE
         target.save(update_fields=["expires_at", "status"])
-        provision_user(target.radius_username, target.radius_password, target.plan.radius_group, target.expires_at)
+        provision_subscription(target)
         credits.append(TimeCredit.objects.create(outage=outage, subscription=target, minutes=minutes,
                                                  expires_before=before, expires_after=target.expires_at))
     outage.status, outage.decided_at = Outage.Status.CREDITED, now
@@ -124,7 +124,7 @@ def undo(outage: Outage) -> int:
         sub.expires_at -= timedelta(minutes=credit.minutes)
         sub.save(update_fields=["expires_at"])
         if sub.status == Subscription.Status.ACTIVE:
-            provision_user(sub.radius_username, sub.radius_password, sub.plan.radius_group, sub.expires_at)
+            provision_subscription(sub)
         n += 1
     outage.credits.all().delete()
     outage.status, outage.decided_at, outage.note = Outage.Status.UNDONE, timezone.now(), f"{n} credits undone"

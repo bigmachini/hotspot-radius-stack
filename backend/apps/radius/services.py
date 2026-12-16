@@ -23,34 +23,44 @@ def expiration_value(dt: datetime) -> str:
     return timezone.localtime(dt).strftime("%d %b %Y %H:%M:%S")
 
 
+def reply_rows(rate_limit: str, data_limit_mb: int | None, devices: int) -> list[tuple[str, str]]:
+    """RADIUS reply attributes for a package: speed, devices and data limit per session."""
+    rows = [
+        ("Acct-Interim-Interval", str(settings.RADIUS_INTERIM_INTERVAL)),
+        # Devices online at once per login. MikroTik's hotspot uses it instead of the user
+        # profile's shared-users, and counts per router, not across sites.
+        ("Port-Limit", str(devices)),
+    ]
+    if rate_limit:
+        rows.append(("Mikrotik-Rate-Limit", rate_limit))
+    if data_limit_mb:
+        total = data_limit_mb * 1024 * 1024
+        rows.append(("Mikrotik-Total-Limit", str(total % FOUR_GB)))
+        if total >= FOUR_GB:
+            rows.append(("Mikrotik-Total-Limit-Gigawords", str(total // FOUR_GB)))
+    return rows
+
+
 @transaction.atomic
 def sync_plan_group(plan) -> None:
     """Mirror a Plan into radgroupreply (speed, devices and per-session data limit)."""
     group = plan.radius_group
     RadGroupReply.objects.filter(groupname=group).delete()
-    rows = [
-        ("Acct-Interim-Interval", str(settings.RADIUS_INTERIM_INTERVAL)),
-        # Devices online at once per login. MikroTik's hotspot uses it instead of the user
-        # profile's shared-users, and counts per router, not across sites.
-        ("Port-Limit", str(plan.devices)),
-    ]
-    if plan.rate_limit:
-        rows.append(("Mikrotik-Rate-Limit", plan.rate_limit))
-    if plan.data_limit_mb:
-        total = plan.data_limit_mb * 1024 * 1024
-        rows.append(("Mikrotik-Total-Limit", str(total % FOUR_GB)))
-        if total >= FOUR_GB:
-            rows.append(("Mikrotik-Total-Limit-Gigawords", str(total // FOUR_GB)))
     RadGroupReply.objects.bulk_create(
-        [RadGroupReply(groupname=group, attribute=a, op=":=", value=v) for a, v in rows]
+        [RadGroupReply(groupname=group, attribute=a, op=":=", value=v)
+         for a, v in reply_rows(plan.rate_limit, plan.data_limit_mb, plan.devices)]
     )
 
 
 @transaction.atomic
-def provision_user(username: str, password: str, group: str, expires_at: datetime) -> None:
+def provision_user(username: str, password: str, group: str, expires_at: datetime,
+                   replies: list[tuple[str, str]] | None = None) -> None:
     """Create or replace the RADIUS login for a paid subscription.
 
-    Devices per login are limited by the group's Port-Limit (see sync_plan_group).
+    Normally the login joins the package's group, which holds its speed, devices and data
+    limit (see sync_plan_group). With `replies` (a router with its own speed or data cap)
+    the login gets those as its own attributes and no group, because a group's := values
+    would replace the login's own.
     """
     RadCheck.objects.filter(username=username).delete()
     RadReply.objects.filter(username=username).delete()
@@ -60,7 +70,10 @@ def provision_user(username: str, password: str, group: str, expires_at: datetim
         RadCheck(username=username, attribute="Cleartext-Password", op=":=", value=password),
         RadCheck(username=username, attribute="Expiration", op=":=", value=expiration_value(expires_at)),
     ])
-    RadUserGroup.objects.create(username=username, groupname=group, priority=1)
+    if replies:
+        RadReply.objects.bulk_create([RadReply(username=username, attribute=a, op=":=", value=v) for a, v in replies])
+    else:
+        RadUserGroup.objects.create(username=username, groupname=group, priority=1)
 
 
 @transaction.atomic

@@ -1,4 +1,5 @@
 from celery import shared_task
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.radius.services import bytes_used_since
@@ -28,10 +29,11 @@ def enforce_data_caps():
     """End subscriptions whose plan has a data cap and which have used it up."""
     n = 0
     for sub in Subscription.objects.filter(
-        status=Subscription.Status.ACTIVE, plan__data_limit_mb__isnull=False
+        Q(plan__data_limit_mb__isnull=False) | Q(data_limit_mb__isnull=False),
+        status=Subscription.Status.ACTIVE,
     ).select_related("customer", "plan"):
         used = bytes_used_since(sub.radius_username, sub.starts_at)
-        if used >= sub.plan.data_limit_mb * 1024 * 1024:
+        if used >= sub.applied_data_limit_mb * 1024 * 1024:
             end_subscription(sub, Subscription.Status.DATA_EXHAUSTED)
             n += 1
     return n

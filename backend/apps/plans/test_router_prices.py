@@ -69,14 +69,14 @@ class RouterPriceAdminTests(TestCase):
     def test_superuser_sees_all_router_prices(self):
         self.client.force_login(User.objects.create_superuser("boss", password="pw-for-tests-only"))
         html = self.client.get(reverse("admin:plans_plan_changelist")).content.decode()
-        self.assertIn("kata-kiu: 15", html)
-        self.assertIn("router-1: 25", html)
+        self.assertIn("kata-kiu: KES 15", html)
+        self.assertIn("router-1: KES 25", html)
 
     def test_site_manager_sees_only_their_routers_price(self):
         self.client.force_login(self.manager)
         html = self.client.get(reverse("admin:plans_plan_changelist")).content.decode()
         self.assertIn("Price at your site", html)
-        self.assertIn("kata-kiu: 15", html)
+        self.assertIn("kata-kiu: KES 15", html)
         self.assertNotIn("router-1", html)
         page = self.client.get(reverse("admin:plans_plan_change", args=[self.plan.pk])).content.decode()
         self.assertNotIn("router-1", page)

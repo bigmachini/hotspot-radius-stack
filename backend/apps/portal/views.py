@@ -117,7 +117,7 @@ def _plans_with_prices(hs):
     router = _price_router(hs)
     plans = list(Plan.objects.filter(is_active=True))
     for p in plans:
-        p.price = p.price_for(router)
+        p.apply_router(router)  # price, speed and data cap at this router
     return plans
 
 

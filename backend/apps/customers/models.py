@@ -51,6 +51,10 @@ class Subscription(models.Model):
     bonus_minutes = models.PositiveSmallIntegerField(
         default=0, verbose_name="Welcome bonus (min)",
         help_text="Extra minutes given because this was the customer's first purchase")
+    # Set when the router it was bought at has its own speed or data cap for the package
+    # (plans.PlanRouterPrice), kept as they were at purchase. Empty: the package's own.
+    rate_limit = models.CharField(max_length=60, blank=True)
+    data_limit_mb = models.PositiveIntegerField(null=True, blank=True, verbose_name="data limit (MB)")
     starts_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE,
@@ -67,6 +71,18 @@ class Subscription(models.Model):
     @property
     def radius_username(self) -> str:
         return self.customer.radius_username
+
+    @property
+    def has_own_limits(self) -> bool:
+        return bool(self.rate_limit or self.data_limit_mb)
+
+    @property
+    def applied_rate_limit(self) -> str:
+        return self.rate_limit or self.plan.rate_limit
+
+    @property
+    def applied_data_limit_mb(self) -> int | None:
+        return self.data_limit_mb or self.plan.data_limit_mb
 
     @property
     def is_live(self) -> bool:

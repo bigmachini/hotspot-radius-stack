@@ -111,7 +111,7 @@ def package_status(customer: Customer) -> dict:
         data["last_plan"] = last.plan.name if last else ""
         return data
     used = _bytes_used(sub)
-    limit_mb = sub.plan.data_limit_mb
+    limit_mb = sub.applied_data_limit_mb
     from apps.monitoring.outages import unseen_credit_text
     data.update(plan=sub.plan.name, credit=unseen_credit_text(customer), expires=sub.expires_at,
                 time_left=_duration_text(sub.expires_at - timezone.now()),
