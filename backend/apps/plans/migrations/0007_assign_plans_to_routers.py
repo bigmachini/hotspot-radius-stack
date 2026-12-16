@@ -1,0 +1,17 @@
+"""Packages are now sold only at the routers they are listed for. So nothing disappears,
+list every active package at every active router, with blank values (the package's own)."""
+from django.db import migrations
+
+
+def assign(apps, schema_editor):
+    Plan = apps.get_model("plans", "Plan")
+    Router = apps.get_model("routers", "Router")
+    PlanRouterPrice = apps.get_model("plans", "PlanRouterPrice")
+    for plan in Plan.objects.filter(is_active=True):
+        for router in Router.objects.filter(is_active=True):
+            PlanRouterPrice.objects.get_or_create(plan=plan, router=router)
+
+
+class Migration(migrations.Migration):
+    dependencies = [("plans", "0006_router_limits"), ("routers", "0003_router_watch_ports")]
+    operations = [migrations.RunPython(assign, migrations.RunPython.noop)]

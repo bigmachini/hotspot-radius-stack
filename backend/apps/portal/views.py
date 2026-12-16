@@ -113,9 +113,22 @@ def _price_router(hs):
     return router_by_identity(hs.get("router")) if _hotspot_is_recent(hs) else None
 
 
+def _at_hotspot(hs) -> bool:
+    """The browser came from a router's hotspot recently (it sent the router's name)."""
+    return bool(hs.get("router")) and _hotspot_is_recent(hs)
+
+
 def _plans_with_prices(hs):
+    """The packages to show. At a hotspot: only those assigned to that router (a row in its
+    per-router list), at its price, speed and data cap; none for a router with nothing
+    assigned or a name the system doesn't know. Elsewhere: every active package at its own price."""
+    plans = Plan.objects.filter(is_active=True)
     router = _price_router(hs)
-    plans = list(Plan.objects.filter(is_active=True))
+    if _at_hotspot(hs):
+        if router is None:
+            return []
+        plans = plans.filter(router_prices__router=router)
+    plans = list(plans)
     for p in plans:
         p.apply_router(router)  # price, speed and data cap at this router
     return plans
@@ -129,6 +142,7 @@ def _portal_context(request, hs, form=None):
             "welcome_bonus": settings.NEW_CUSTOMER_BONUS_MINUTES,
             "welcome_bonus_upto": _bonus_upto(),
             "can_buy": _buying_router(request, hs)[0], "hotspot_expired": _hotspot_expired(hs),
+            "at_hotspot": _at_hotspot(hs),
             "relogin": ReloginForm(auto_id="relogin_%s"),
             "me": me_cookie.package_status(customer) if customer else None}
 
@@ -181,6 +195,9 @@ def buy(request):
     if not form.is_valid():
         return _render_index(request, hs, form)  # e.g. Buy now without a number: ask for it
     phone = form.cleaned_data["phone"]
+    if form.cleaned_data["plan"].pk not in {p.pk for p in _plans_with_prices(hs)}:
+        messages.error(request, "That package isn't sold at this WiFi. Pick one of the packages shown.")
+        return redirect("portal-index")
     # One M-Pesa prompt per phone at a time: double taps, refreshes and a second device
     # must not send several STK pushes. A recent pending payment from this browser is
     # reused; one from anywhere else is refused (its wait page would show their PIN).

@@ -11,7 +11,8 @@ class PlanRouterPriceInline(TabularInline):
     model = PlanRouterPrice
     extra = 0
     fields = ("router", "price_kes", "rate_limit", "data_limit_mb")
-    verbose_name_plural = "Per router: price, speed and data cap (empty fields and routers not listed use the package's own)"
+    verbose_name_plural = ("Sold at these routers (price, speed, data limit; blank = the package's own). "
+                           "A router shows only the packages listed for it here.")
 
     def get_queryset(self, request):
         qs = super().get_queryset(request).select_related("router")
@@ -48,7 +49,7 @@ class PlanAdmin(ModelAdmin):
 
         return tuple(site_price if f == "price_kes" else f for f in self.list_display)
 
-    @admin.display(description="Per router")
+    @admin.display(description="Sold at")
     def router_prices_column(self, plan):
         rows = getattr(plan, "_router_prices", [])
-        return "; ".join(f"{rp.router.name}: {rp.summary()}" for rp in rows) or "-"
+        return "; ".join(f"{rp.router.name}: {rp.summary()}" for rp in rows) or "Not assigned"

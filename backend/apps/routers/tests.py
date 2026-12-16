@@ -26,6 +26,7 @@ class RouterTests(TestCase):
         self.shop = Router.objects.create(name="kwetu-kwao", wg_peer_name="kwetu", tunnel_ip="10.8.0.4")
         self.other = Router.objects.create(name="router-1", wg_peer_name="router-1", tunnel_ip="10.8.0.2")
         self.plan = Plan.objects.create(name="3 Hours", slug="rt3", price_kes=20, duration_minutes=180)
+        self.plan.router_prices.create(router=self.shop)
         self.n = 0
 
     def purchase(self, phone="254711234567", days_ago=0, mac=MAC, **kwargs):

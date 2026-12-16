@@ -23,6 +23,7 @@ class RouterPriceTests(TestCase):
         self.kata = Router.objects.create(name="kata-kiu", wg_peer_name="kata", tunnel_ip="10.8.0.4")
         self.other = Router.objects.create(name="router-1", wg_peer_name="r1", tunnel_ip="10.8.0.2")
         PlanRouterPrice.objects.create(plan=self.plan, router=self.kata, price_kes=15)
+        PlanRouterPrice.objects.create(plan=self.plan, router=self.other)  # sold there at the default price
 
     def test_price_at_a_router_or_the_default(self):
         self.assertEqual(self.plan.price_for(self.kata), 15)

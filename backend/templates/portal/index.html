@@ -108,9 +108,14 @@
   </dialog>
 </form>
 {% else %}
-<div class="card">
+<div class="card" id="no-plans">
+  {% if at_hotspot %}
+  <p><strong>No packages are available at this WiFi yet.</strong></p>
+  {% if support_phone %}<p class="muted">Customer care: <a href="tel:{{ support_tel }}">{{ support_phone }}</a></p>{% endif %}
+  {% else %}
   <p><strong>No packages available right now.</strong></p>
   <p class="muted">Please try again later or ask the shop attendant.</p>
+  {% endif %}
 </div>
 {% endif %}
 

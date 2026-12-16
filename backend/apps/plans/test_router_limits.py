@@ -26,6 +26,7 @@ class RouterLimitTests(TestCase):
         self.other = Router.objects.create(name="router-1", wg_peer_name="r1", tunnel_ip="10.8.0.2")
         self.row = PlanRouterPrice.objects.create(plan=self.plan, router=self.kata, rate_limit="3M/8M",
                                                   data_limit_mb=2048)
+        PlanRouterPrice.objects.create(plan=self.plan, router=self.other)
         self.n = 0
 
     def pay(self, router):

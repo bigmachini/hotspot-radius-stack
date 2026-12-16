@@ -584,6 +584,7 @@ class HotspotOnlyBuyingTests(TestCase):
         self.router = Router.objects.create(name="kwetu-kwao", wg_peer_name="kwetu", tunnel_ip="10.8.0.4")
         with mock.patch("apps.plans.signals.sync_plan_group"):
             self.plan = Plan.objects.create(name="1 Hour", slug="hs1", price_kes=10, duration_minutes=60)
+        self.plan.router_prices.create(router=self.router)  # sold at this router
 
     def buy(self):
         return self.client.post("/buy/", {"plan": self.plan.pk, "phone": "0712345678"})
