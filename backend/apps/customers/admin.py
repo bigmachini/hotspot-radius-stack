@@ -1,33 +1,79 @@
 from django.contrib import admin, messages
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 from unfold.admin import ModelAdmin, TabularInline
 
 from apps.routers.access import RouterScopedAdmin, scope, sees_everything
 
 from apps.plans.models import data_label
+from apps.routers.models import Router
 
 from .models import Customer, Subscription
 from .services import end_subscription
 
 
+def _paid(sub):
+    """What the customer was charged (the router's price), not the package's default."""
+    return sub.payment.amount if sub.payment_id else "Free"
+
+
 class SubscriptionInline(TabularInline):
     model = Subscription
     extra = 0
-    fields = ("plan", "router", "starts_at", "expires_at", "status")
+    fields = ("plan", "router", "paid", "starts_at", "expires_at", "status")
     readonly_fields = fields
     can_delete = False
     show_change_link = True
+
+    @admin.display(description="Paid (KES)")
+    def paid(self, obj):
+        return _paid(obj)
 
     def get_queryset(self, request):  # a site manager sees only purchases at their routers
         return scope(super().get_queryset(request), request.user)
 
 
+def _router_of(order, user):
+    """Name of the router of the customer's first ("created_at") or last ("-created_at") purchase.
+    A site manager only sees their own routers here, never another site's name."""
+    subs = scope(Subscription.objects.filter(customer=OuterRef("pk"), router__isnull=False), user)
+    return Subquery(subs.order_by(order).values("router__name")[:1])
+
+
+class FirstRouterFilter(admin.SimpleListFilter):
+    """New customers per site: where each customer first bought."""
+    title = "first router"
+    parameter_name = "first_router"
+
+    def lookups(self, request, model_admin):
+        names = scope(Router.objects.all(), request.user, "pk", "pk").values_list("name", flat=True)
+        return [(n, n) for n in names.order_by("name")]
+
+    def queryset(self, request, queryset):
+        return queryset.filter(first_router_name=self.value()) if self.value() else queryset
+
+
 @admin.register(Customer)
 class CustomerAdmin(RouterScopedAdmin, ModelAdmin):
     router_lookup = "subscriptions__router"
-    list_display = ("phone", "name", "created_at", "current_plan")
+    list_display = ("phone", "name", "first_router", "last_router", "created_at", "current_plan")
+    list_filter = (FirstRouterFilter,)
+    readonly_fields = ("first_router", "last_router")
     search_fields = ("phone", "name")
     inlines = [SubscriptionInline]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            first_router_name=_router_of("created_at", request.user),
+            last_router_name=_router_of("-created_at", request.user))
+
+    @admin.display(description="First router", ordering="first_router_name")
+    def first_router(self, obj):
+        return getattr(obj, "first_router_name", None) or "-"
+
+    @admin.display(description="Last router", ordering="last_router_name")
+    def last_router(self, obj):
+        return getattr(obj, "last_router_name", None) or "-"
 
     def get_list_display(self, request):
         if sees_everything(request.user):
@@ -36,7 +82,7 @@ class CustomerAdmin(RouterScopedAdmin, ModelAdmin):
         @admin.display(description="Active plan")
         def plan_here(obj):  # only a package from their own routers
             return self.current_plan(obj, scope(obj.subscriptions.all(), request.user))
-        return ("phone", "name", "created_at", plan_here)
+        return ("phone", "name", "first_router", "last_router", "created_at", plan_here)
 
     @admin.display(description="Active plan")
     def current_plan(self, obj, subscriptions=None):
@@ -75,8 +121,7 @@ class SubscriptionAdmin(RouterScopedAdmin, ModelAdmin):
 
     @admin.display(description="Paid (KES)", ordering="payment__amount")
     def paid(self, obj):
-        """What the customer was charged (the router's price), not the package's default."""
-        return obj.payment.amount if obj.payment_id else "Free"
+        return _paid(obj)
 
     @admin.display(description="Speed")
     def speed(self, obj):
