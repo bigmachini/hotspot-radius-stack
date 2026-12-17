@@ -94,3 +94,35 @@ class PlanNameTests(TestCase):
         self.client.force_login(User.objects.create_superuser("boss", password="pw-for-tests-only"))
         html = self.client.get(reverse("admin:payments_payment_changelist")).content.decode()
         self.assertNotIn("KES 10", html)
+
+    def test_subscriptions_show_what_was_paid_and_got_and_plans_say_default_price(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.customers.models import Customer, Subscription
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            plan = Plan.objects.create(name="3 Hours", slug="pn3", price_kes=20, duration_minutes=180,
+                                       rate_limit="2M/5M", data_limit_mb=2048)
+        router = Router.objects.create(name="whistle", wg_peer_name="wh", tunnel_ip="10.8.0.9")
+        pay = Payment.objects.create(phone="254711000998", plan=plan, router=router, amount=10,
+                                     status=Payment.Status.SUCCESS, checkout_request_id="ws_pn3")
+        customer = Customer.objects.create(phone="254711000998")
+        own = Subscription.objects.create(customer=customer, plan=plan, router=router, payment=pay,
+                                          rate_limit="2M/3M", expires_at=timezone.now() + timedelta(hours=3))
+        self.client.force_login(User.objects.create_superuser("boss2", password="pw-for-tests-only"))
+        html = self.client.get(reverse("admin:customers_subscription_changelist")).content.decode()
+        for text in ("Paid (KES)", "2M/3M", "2 GB"):
+            self.assertIn(text, html)
+        self.assertNotIn("KES 20", html)
+        detail = self.client.get(reverse("admin:customers_subscription_change", args=[own.pk])).content.decode()
+        self.assertIn("2M/3M", detail)
+        # No payment (e.g. a credit) and no router values: the package's own.
+        own.payment = None
+        own.rate_limit = ""
+        own.save()
+        html = self.client.get(reverse("admin:customers_subscription_changelist")).content.decode()
+        self.assertIn("Free", html)
+        self.assertIn("2M/5M", html)
+        html = self.client.get(reverse("admin:plans_plan_changelist")).content.decode()
+        self.assertIn("Default price (KES)", html)

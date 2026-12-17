@@ -4,6 +4,8 @@ from unfold.admin import ModelAdmin, TabularInline
 
 from apps.routers.access import RouterScopedAdmin, scope, sees_everything
 
+from apps.plans.models import data_label
+
 from .models import Customer, Subscription
 from .services import end_subscription
 
@@ -59,12 +61,31 @@ class WelcomeBonusFilter(admin.SimpleListFilter):
 
 @admin.register(Subscription)
 class SubscriptionAdmin(RouterScopedAdmin, ModelAdmin):
-    list_display = ("customer", "plan", "router", "starts_at", "expires_at", "bonus_minutes", "status")
+    list_display = ("customer", "plan", "router", "paid", "speed", "data_cap", "starts_at", "expires_at",
+                    "bonus_minutes", "status")
+    readonly_fields = ("paid", "speed", "data_cap")
     list_filter = ("status", "plan", "router", WelcomeBonusFilter)
     search_fields = ("customer__phone", "mac_address")
     date_hierarchy = "starts_at"
     raw_id_fields = ("customer", "payment")
     actions = ["cancel_and_disconnect"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("customer", "plan", "router", "payment")
+
+    @admin.display(description="Paid (KES)", ordering="payment__amount")
+    def paid(self, obj):
+        """What the customer was charged (the router's price), not the package's default."""
+        return obj.payment.amount if obj.payment_id else "Free"
+
+    @admin.display(description="Speed")
+    def speed(self, obj):
+        """The speed this purchase got: the router's own if set, else the package's."""
+        return obj.applied_rate_limit or "No limit"
+
+    @admin.display(description="Data cap")
+    def data_cap(self, obj):
+        return data_label(obj.applied_data_limit_mb)
 
     @admin.action(description="Cancel and disconnect")
     def cancel_and_disconnect(self, request, queryset):

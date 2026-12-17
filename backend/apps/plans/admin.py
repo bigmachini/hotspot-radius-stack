@@ -23,7 +23,7 @@ class PlanRouterPriceInline(TabularInline):
 
 @admin.register(Plan)
 class PlanAdmin(ModelAdmin):
-    list_display = ("name", "price_kes", "router_prices_column", "duration_minutes", "data_limit_mb",
+    list_display = ("name", "default_price", "router_prices_column", "duration_minutes", "data_limit_mb",
                     "rate_limit", "devices", "is_popular", "radius_group", "is_active", "sort_order")
     list_editable = ("devices", "is_popular", "is_active", "sort_order")
     prepopulated_fields = {"slug": ("name",)}
@@ -47,7 +47,11 @@ class PlanAdmin(ModelAdmin):
             prices = sorted({plan.price_for(r) for r in routers}) or [plan.price_kes]
             return " / ".join(str(p) for p in prices)
 
-        return tuple(site_price if f == "price_kes" else f for f in self.list_display)
+        return tuple(site_price if f == "default_price" else f for f in self.list_display)
+
+    @admin.display(description="Default price (KES)", ordering="price_kes")
+    def default_price(self, plan):
+        return plan.price_kes
 
     @admin.display(description="Sold at")
     def router_prices_column(self, plan):
