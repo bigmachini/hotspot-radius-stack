@@ -65,7 +65,9 @@ def apply_result(payment: Payment, result_code, result_desc: str, metadata: dict
     result_code = normalize_result_code(result_code)
     payment = Payment.objects.select_for_update().get(pk=payment.pk)
     if payment.status != Payment.Status.PENDING:
-        return payment  # already final; callbacks can be retried by Safaricom
+        # Already final; callbacks can be retried by Safaricom.
+        _fill_late_receipt(payment, result_code, metadata)
+        return payment
 
     payment.result_code = result_code
     payment.result_desc = (result_desc or "")[:255]
@@ -92,6 +94,35 @@ def apply_result(payment: Payment, result_code, result_desc: str, metadata: dict
         sub = activate_from_payment(payment)
         transaction.on_commit(lambda: _queue_receipt(sub.pk))
     return payment
+
+
+def _fill_late_receipt(payment: Payment, result_code, metadata: dict | None) -> None:
+    """A callback that arrives after the STK query already settled the payment.
+
+    The query answer carries no receipt number, so a successful payment can be left without
+    one. Only the M-Pesa details are filled in: the status, the subscription and the SMS were
+    already handled when the payment succeeded.
+    """
+    if payment.status != Payment.Status.SUCCESS:
+        return
+    if result_code != SUCCESS_CODE:
+        log.warning("Late failure callback (%s) for payment %s, already successful: ignored",
+                    result_code, payment.pk)
+        return
+    md = metadata or {}
+    receipt = md.get("MpesaReceiptNumber") or ""
+    if payment.mpesa_receipt or not receipt:
+        return
+    payment.mpesa_receipt = receipt
+    payment.transaction_date = _parse_mpesa_date(md.get("TransactionDate")) or payment.transaction_date
+    paid = md.get("Amount")
+    if paid is not None:
+        payment.paid_amount = int(float(paid))
+        if payment.paid_amount < payment.amount:
+            log.warning("Late callback for payment %s: paid %s, less than %s", payment.pk,
+                        payment.paid_amount, payment.amount)
+    payment.save(update_fields=["mpesa_receipt", "transaction_date", "paid_amount", "updated_at"])
+    log.info("Late callback: receipt saved for payment %s", payment.pk)
 
 
 def _queue_receipt(subscription_id: int) -> None:

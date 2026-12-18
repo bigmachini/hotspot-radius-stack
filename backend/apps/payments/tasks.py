@@ -24,8 +24,9 @@ SMS_MAX_CHARS = 130  # one SMS holds 160
 def reconcile_pending_payments():
     """Ask Daraja about STK pushes whose callback never arrived."""
     now = timezone.now()
+    # Give the callback 2 minutes first: only it carries the M-Pesa receipt number.
     pending = Payment.objects.filter(status=Payment.Status.PENDING,
-                                     created_at__lt=now - timedelta(minutes=1))
+                                     created_at__lt=now - timedelta(minutes=2))
     for p in pending:
         if not p.checkout_request_id:
             continue
@@ -40,7 +41,7 @@ def reconcile_pending_payments():
         code = data.get("ResultCode")
         if code is None:  # still processing
             continue
-        # Query results carry no receipt number; the callback fills it if it arrives.
+        # Query results carry no receipt number; a later callback fills it in (services._fill_late_receipt).
         apply_result(p, code, data.get("ResultDesc", ""), {"Amount": p.amount} if str(code).strip() == "0" else None)
 
 
