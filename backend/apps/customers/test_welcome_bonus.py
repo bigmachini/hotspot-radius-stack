@@ -71,17 +71,26 @@ class WelcomeBonusTests(TestCase):
         sub = activate_from_payment(self.pay())
         self.assertEqual((sub.bonus_minutes, self.length(sub)), (0, 60))
 
-    def test_sms_mentions_it_only_when_it_fits(self, _prov):
+    def test_sms_always_mentions_it_and_stays_one_sms(self, _prov):
         sub = activate_from_payment(self.pay())
-        text = receipt_text(sub, "TST00001")
+        text = receipt_text(sub, "ULI2A7LRJI")
         self.assertLessEqual(len(text), SMS_MAX_CHARS)
-        without = receipt_text(type("S", (), {**{k: getattr(sub, k) for k in
-                                                 ("plan", "expires_at", "radius_username", "radius_password")},
-                                              "bonus_minutes": 0})(), "TST00001")
-        if "welcome bonus" in text:
-            self.assertIn("+30 min welcome bonus", text)
-        else:
-            self.assertEqual(text, without)
+        for part in ("+30min bonus", "Ref ULI2A7LRJI", sub.radius_password, "Top up:"):
+            self.assertIn(part, text)
+        # Worst case: a long package name and receipt. The bonus, PIN and expiry stay.
+        sub.plan.name = "Unlimited Weekend Super Saver Family Bundle Plus"
+        text = receipt_text(sub, "ULI2A7LRJIXYZ")
+        self.assertLessEqual(len(text), SMS_MAX_CHARS)
+        for part in ("+30min bonus", sub.radius_password, "till "):
+            self.assertIn(part, text)
+
+    def test_sms_without_bonus_is_unchanged(self, _prov):
+        sub = activate_from_payment(self.pay())
+        sub.bonus_minutes = 0
+        text = receipt_text(sub, "ULI2A7LRJI")
+        self.assertNotIn("bonus", text)
+        self.assertIn(" active until ", text)
+        self.assertIn("Ref ULI2A7LRJI", text)
 
 
 @override_settings(NEW_CUSTOMER_BONUS_MINUTES=30)

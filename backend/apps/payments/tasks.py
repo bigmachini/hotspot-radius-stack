@@ -109,6 +109,23 @@ def _sms_plain(text: str) -> str:
     return " ".join(re.sub(r"[`^{}\\\[\]~|]", " ", text).split())
 
 
+def _bonus_receipt(sub, plan: str, receipt: str, link: str, top_up: str) -> str:
+    """A first purchase's receipt always says the welcome bonus was added. Tighter wording
+    makes room; if still too long, "Top up:" goes first, then the M-Pesa reference, then the
+    plan name is shortened. The expiry time already includes the bonus."""
+    def text(plan: str, end: str) -> str:
+        return (f"Kredoh WiFi: {plan} +{sub.bonus_minutes}min bonus, till "
+                f"{timezone.localtime(sub.expires_at):%d %b %H:%M}. "
+                f"Login {local_format(sub.radius_username)} PIN {sub.radius_password}. {end}")
+
+    ref = [f"Ref {receipt}. {top_up}", f"Ref {receipt}. {link}"] if receipt else []
+    for end in ref + [top_up, link]:
+        message = text(plan, end)
+        if len(message) <= SMS_MAX_CHARS:
+            return message
+    return text(plan[:max(SMS_MAX_CHARS - len(text("", link)), 0)].rstrip(), link)
+
+
 def subscription_receipt(sub) -> str:
     return receipt_text(sub, sub.payment.mpesa_receipt if sub.payment else "")
 
@@ -122,13 +139,12 @@ def receipt_text(sub, receipt: str = "") -> str:
         return (f"Kredoh WiFi: {plan} active until {timezone.localtime(sub.expires_at):%d %b %H:%M}. "
                 f"Login: {local_format(sub.radius_username)}, PIN {sub.radius_password}. {end}")
 
-    # Too long: leave out the reference (M-Pesa texts it too), then "Top up", then shorten the plan name.
-    # The welcome bonus is mentioned only where it fits beside what would be sent anyway.
-    bonus = f"+{sub.bonus_minutes} min welcome bonus. " if getattr(sub, "bonus_minutes", 0) else ""
     top_up = f"Top up: {link}/"
+    if getattr(sub, "bonus_minutes", 0):
+        return _bonus_receipt(sub, plan, receipt, link, top_up)
+    # Too long: leave out the reference (M-Pesa texts it too), then "Top up", then shorten the plan name.
     for end in ([f"Ref {receipt}. {top_up}"] if receipt else []) + [top_up, link]:
         message = text(plan, end)
         if len(message) <= SMS_MAX_CHARS:
-            with_bonus = text(plan, bonus + end)
-            return with_bonus if bonus and len(with_bonus) <= SMS_MAX_CHARS else message
+            return message
     return text(plan[:max(SMS_MAX_CHARS - len(text("", link)), 0)].rstrip(), link)
