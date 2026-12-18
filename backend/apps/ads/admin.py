@@ -4,7 +4,7 @@ from django.contrib.humanize.templatetags.humanize import intcomma
 from django.db.models import Count, Q
 from unfold.admin import ModelAdmin
 
-from .models import AdView, Campaign, FreeAccess, Sponsor
+from .models import AdView, Campaign, Sponsor
 
 
 @admin.register(Sponsor)
@@ -101,25 +101,20 @@ class CampaignAdmin(ModelAdmin):
 
 @admin.register(AdView)
 class AdViewAdmin(ModelAdmin):
-    list_display = ("campaign", "router", "status", "flagged", "started_at", "completed_at", "device")
+    list_display = ("campaign", "customer", "router", "status", "added", "flagged", "started_at",
+                    "completed_at", "device")
     list_filter = ("status", "flagged", "campaign", "router")
+    search_fields = ("customer__phone",)
     date_hierarchy = "started_at"
+    list_select_related = ("campaign", "customer", "router")
+
+    @admin.display(description="Minutes added", ordering="minutes_added")
+    def added(self, obj):
+        return f"+{obj.minutes_added} min" if obj.minutes_added else "-"
 
     @admin.display(description="Device (hash)")
     def device(self, obj):
-        return obj.device_hash[:10]
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-
-@admin.register(FreeAccess)
-class FreeAccessAdmin(ModelAdmin):
-    list_display = ("username", "router", "created_at", "expires_at")
-    list_filter = ("router",)
+        return obj.device_hash[:10] or "-"
 
     def has_add_permission(self, request):
         return False

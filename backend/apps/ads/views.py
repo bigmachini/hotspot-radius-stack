@@ -1,9 +1,8 @@
-"""Portal pages for sponsored free WiFi: consent -> watch -> router login.
+"""Portal pages for sponsored minutes: consent -> watch -> minutes added -> reconnect.
 
-The device is known from the router's MAC parameter, hashed (services.device_hash). That
-parameter can be typed into a URL, so it is used only for the daily cap and no-repeat rule,
-never to identify a customer, and the free login is bound to the same MAC on the RADIUS side
-(AD_BIND_LOGIN_TO_MAC), so a made-up MAC gets a login that its real device can't use.
+Only a customer the portal recognises (the signed "My package" cookie, set after paying or
+entering phone + PIN) with an active package is offered an ad. The minutes go onto that
+package. Limits (daily cap, no-repeat) are per customer, not per device.
 """
 import logging
 
@@ -15,7 +14,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.portal.views import SESSION_KEY, _remember_router_params, _router_login_url, remember_free_wifi
+from apps.portal import customer as me_cookie
+from apps.portal.views import SESSION_KEY, _remember_router_params, _router_login_url
 from apps.routers.services import router_by_identity
 
 from . import services
@@ -27,45 +27,54 @@ OFFER_KEY = "ad_offer"
 VIEW_KEY = "ad_view"
 
 REJECT_MESSAGES = {
-    "no_device": "Free WiFi works when you open this page from the WiFi login. Connect to the WiFi and try again.",
-    "cap": "You've used today's free sessions on this device. Buy a package with M-Pesa to keep browsing.",
-    "none": "There are no sponsored sessions available right now. You can still buy a package with M-Pesa.",
-    "budget": "This sponsored session has just ended. You can buy a package with M-Pesa.",
-    "device": "We couldn't match this device to the ad you watched. Please start again.",
-    "used": "That ad has already been used. Start again to watch another, or pay with M-Pesa.",
+    "no_package": "Ads add time to an active package. Buy a package with M-Pesa first.",
+    "cap": "You've watched today's ads. Come back tomorrow, or top up with M-Pesa.",
+    "none": "There are no sponsored minutes available right now. You can top up with M-Pesa.",
+    "budget": "This sponsored offer has just ended. You can top up with M-Pesa.",
+    "used": "That ad has already been used. Start again to watch another.",
     "expired": "Your ad session has expired. Please start again.",
 }
 
 
-def _router(hs):
-    return router_by_identity(hs.get("router"))
+def _customer(request):
+    return me_cookie.recognised(request)
+
+
+def _router(hs, customer=None):
+    """The site the customer is at, else the one their package was bought at."""
+    router = router_by_identity(hs.get("router"))
+    if router is None and customer is not None:
+        sub = customer.active_subscription()
+        router = sub.router if sub else None
+    return router
 
 
 def _reject(request, code):
     request.session.pop(VIEW_KEY, None)
     request.session.pop(OFFER_KEY, None)
     messages.error(request, REJECT_MESSAGES[code])
-    return redirect("portal-index")
+    return redirect("portal-me" if code != "no_package" else "portal-index")
 
 
-def free_offer_available(hs) -> Campaign | None:
-    """For the login page: the campaign this device would see, if any. Never raises."""
+def ad_offer_for(request, hs) -> Campaign | None:
+    """For the portal pages: the campaign this customer would see, if any. Never raises."""
     try:
-        return services.pick_campaign(_router(hs), services.device_hash(hs.get("mac", "")))
+        customer = _customer(request)
+        return services.pick_campaign(_router(hs, customer), customer) if customer else None
     except Exception:  # the M-Pesa page must keep working whatever happens here
         log.exception("Could not check for a sponsored offer")
         return None
 
 
 def offer(request):
-    """Consent screen: who sponsors the ad and what is shared."""
+    """Consent screen: who sponsors the ad and how many minutes it adds."""
     hs = _remember_router_params(request)
-    dhash = services.device_hash(hs.get("mac", ""))
-    if not dhash:
-        return _reject(request, "no_device")
-    if services.daily_cap_reached(dhash):
+    customer = _customer(request)
+    if not customer or not customer.active_subscription():
+        return _reject(request, "no_package")
+    if services.daily_cap_reached(customer):
         return _reject(request, "cap")
-    campaign = services.pick_campaign(_router(hs), dhash)
+    campaign = services.pick_campaign(_router(hs, customer), customer)
     if not campaign:
         return _reject(request, "none")
     request.session[OFFER_KEY] = campaign.pk
@@ -92,18 +101,18 @@ def start(request):
 
 def _start(request):
     hs = request.session.get(SESSION_KEY, {})
-    dhash = services.device_hash(hs.get("mac", ""))
-    if not dhash:
-        return _reject(request, "no_device")
+    customer = _customer(request)
+    if not customer or not customer.active_subscription():
+        return _reject(request, "no_package")
     campaign = Campaign.objects.filter(pk=request.session.get(OFFER_KEY)).first()
     if not campaign:
         return _reject(request, "expired")
-    if services.daily_cap_reached(dhash):
+    if services.daily_cap_reached(customer):
         return _reject(request, "cap")
-    router = _router(hs)
-    if not services.campaign_still_eligible(campaign, router, dhash):
+    router = _router(hs, customer)
+    if not services.campaign_still_eligible(campaign, router, customer):
         return _reject(request, "none")
-    view = services.start_view(campaign, router, dhash)
+    view = services.start_view(campaign, router, customer, hs.get("mac", ""))
     request.session[VIEW_KEY] = view.pk
     request.session.pop(OFFER_KEY, None)
     return redirect("ads-watch")
@@ -140,7 +149,7 @@ def finish(request):
         return _reject(request, "expired")
     hs = request.session.get(SESSION_KEY, {})
     try:
-        access = services.finish_view(view, hs.get("mac", ""))
+        sub = services.finish_view(view, _customer(request))
     except services.Rejected as exc:
         if exc.code == "too_fast":
             messages.error(request, "Please watch the whole ad first.")
@@ -148,10 +157,15 @@ def finish(request):
         log.info("Ad view %s rejected: %s", view.pk, exc.code)
         return _reject(request, exc.code)
     request.session.pop(VIEW_KEY, None)
-    remember_free_wifi(request, access.expires_at)
-    # Land on "My package", which shows the free time left (in the same browser, so no PIN needed).
-    url = _router_login_url(hs, access.username, access.password, request.build_absolute_uri(reverse("portal-me")))
-    if url:
-        log.info("Free access %s: sending to router login", access.username)
+    until = timezone.localtime(sub.expires_at)
+    messages.success(request, f"Thanks for watching: we added {view.campaign.free_minutes} min. "
+                              f"Your package now runs until {until:%H:%M}.")
+    # The router fixed this phone's session length at login, so log it in again with the new
+    # end time. Off the WiFi (no router login link) there's no session to refresh.
+    url = _router_login_url(hs, sub.radius_username, sub.radius_password,
+                            request.build_absolute_uri(reverse("portal-me")))
+    if hs.get("link_login") and url:
+        services.reconnect(sub)
+        log.info("Ad view %s: reconnecting %s for the new end time", view.pk, sub.radius_username)
         return redirect(url)
-    return render(request, "ads/ready.html", {"access": access, "minutes": view.campaign.free_minutes})
+    return redirect("portal-me")

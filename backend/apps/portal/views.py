@@ -7,7 +7,7 @@ authenticates them against FreeRADIUS.
 """
 import logging
 import time
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import timedelta
 from urllib.parse import urlencode, urlparse
 
 from django.conf import settings
@@ -41,26 +41,6 @@ def _remember_router_params(request):
         # "at" dates the visit, so buying can require a recent pass through the hotspot.
         request.session[SESSION_KEY] = {**{k: request.GET.get(k, "") for k in keys}, "at": time.time()}
     return request.session.get(SESSION_KEY, {})
-
-
-FREE_KEY = "free_wifi"
-
-
-def remember_free_wifi(request, expires_at) -> None:
-    """After an ad claim: let /me show the free time left in this browser (no phone or PIN)."""
-    request.session[FREE_KEY] = expires_at.timestamp()
-
-
-def _free_wifi(request) -> dict | None:
-    until = request.session.get(FREE_KEY)
-    if not until:
-        return None
-    left = until - time.time()
-    if left <= 0:
-        request.session.pop(FREE_KEY, None)
-        return None
-    return {"minutes_left": max(1, round(left / 60)),
-            "until": datetime.fromtimestamp(until, tz=dt_timezone.utc)}
 
 
 def _router_login_url(hs: dict, username: str, password: str, dst: str | None = None) -> str | None:
@@ -147,10 +127,14 @@ def _portal_context(request, hs, form=None):
             "me": me_cookie.package_status(customer) if customer else None}
 
 
+def _ad_offer(request, hs):
+    from apps.ads.views import ad_offer_for  # apps.ads imports this module
+    return ad_offer_for(request, hs)
+
+
 def _render_index(request, hs, form=None):
-    from apps.ads.views import free_offer_available  # apps.ads imports this module
     context = _portal_context(request, hs, form)
-    context.update(free_offer=free_offer_available(hs))
+    context.update(ad_offer=_ad_offer(request, hs) if context["me"] else None)
     return render(request, "portal/index.html", context)
 
 
@@ -318,11 +302,11 @@ def me(request):
         me_cookie.remember(request, response, sub.customer)
         return response
     customer = me_cookie.recognised(request)
-    free = _free_wifi(request)
     if not customer:
-        return render(request, "portal/me.html", {"relogin": ReloginForm(), "free": free})
-    return render(request, "portal/me.html", {"me": me_cookie.package_status(customer), "free": free,
-                                             "hs": request.session.get(SESSION_KEY, {})})
+        return render(request, "portal/me.html", {"relogin": ReloginForm()})
+    hs = request.session.get(SESSION_KEY, {})
+    return render(request, "portal/me.html", {"me": me_cookie.package_status(customer), "hs": hs,
+                                             "ad_offer": _ad_offer(request, hs)})
 
 
 @require_POST

@@ -1,10 +1,11 @@
 from django.contrib import admin, messages
-from django.db.models import OuterRef, Subquery
+from django.db.models import OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 from unfold.admin import ModelAdmin, TabularInline
 
 from apps.routers.access import RouterScopedAdmin, scope, sees_everything
 
+from apps.ads.models import AdView
 from apps.plans.models import data_label
 from apps.routers.models import Router
 
@@ -31,6 +32,21 @@ class SubscriptionInline(TabularInline):
 
     def get_queryset(self, request):  # a site manager sees only purchases at their routers
         return scope(super().get_queryset(request), request.user)
+
+
+class AdViewInline(TabularInline):
+    """Ads the customer watched for extra minutes."""
+    model = AdView
+    verbose_name = "ad watched"
+    verbose_name_plural = "ads watched (minutes added to the package)"
+    extra = 0
+    fields = ("completed_at", "campaign", "router", "minutes_added", "subscription")
+    readonly_fields = fields
+    can_delete = False
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request).filter(status="completed").select_related("campaign", "router")
+        return scope(qs, request.user)
 
 
 def _router_of(order, user):
@@ -60,7 +76,7 @@ class CustomerAdmin(RouterScopedAdmin, ModelAdmin):
     list_filter = (FirstRouterFilter,)
     readonly_fields = ("first_router", "last_router")
     search_fields = ("phone", "name")
-    inlines = [SubscriptionInline]
+    inlines = [SubscriptionInline, AdViewInline]
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(
@@ -108,8 +124,8 @@ class WelcomeBonusFilter(admin.SimpleListFilter):
 @admin.register(Subscription)
 class SubscriptionAdmin(RouterScopedAdmin, ModelAdmin):
     list_display = ("customer", "plan", "router", "paid", "speed", "data_cap", "starts_at", "expires_at",
-                    "bonus_minutes", "status")
-    readonly_fields = ("paid", "speed", "data_cap")
+                    "bonus_minutes", "ad_minutes", "status")
+    readonly_fields = ("paid", "speed", "data_cap", "ad_minutes")
     list_filter = ("status", "plan", "router", WelcomeBonusFilter)
     search_fields = ("customer__phone", "mac_address")
     date_hierarchy = "starts_at"
@@ -117,7 +133,15 @@ class SubscriptionAdmin(RouterScopedAdmin, ModelAdmin):
     actions = ["cancel_and_disconnect"]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("customer", "plan", "router", "payment")
+        return (super().get_queryset(request).select_related("customer", "plan", "router", "payment")
+                .annotate(ad_minutes_total=Sum("ad_views__minutes_added",
+                                               filter=Q(ad_views__status="completed"))))
+
+    @admin.display(description="Ad minutes", ordering="ad_minutes_total")
+    def ad_minutes(self, obj):
+        """Minutes added to this package by watching ads."""
+        total = getattr(obj, "ad_minutes_total", None)
+        return f"+{total}" if total else "-"
 
     @admin.display(description="Paid (KES)", ordering="payment__amount")
     def paid(self, obj):

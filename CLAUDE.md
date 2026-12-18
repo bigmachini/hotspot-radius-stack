@@ -62,9 +62,9 @@ Django and FreeRADIUS share one PostgreSQL database with no sync layer. Django w
 - **Ending** goes through `customers.services.end_subscription` (expiry, data cap, admin cancel). It removes the RADIUS login and disconnects live sessions only if the customer has no other active subscription.
 - Expiry is also enforced by FreeRADIUS through the `Expiration` check attribute, so it works when the worker is down. Its value is written in Django's local time (`TZ`), which must match the FreeRADIUS container's.
 
-### Sponsored free WiFi (`apps/ads`)
+### Sponsored minutes (`apps/ads`)
 
-`/free/` lets a device watch a sponsor video, answer a poll and get a one-off RADIUS login (`radius.services.provision_free_user`, tracked in `FreeAccess`, removed by `ads.tasks.end_expired_free_access`). Devices are known only by an HMAC of the MAC (`ads.services.device_hash`); poll answers are only ever aggregated in `PollTally` and must never be linked to `AdView`, a device or a login. Completion checks live in `ads.services.finish_view`, which uses a Postgres advisory lock. Uploaded videos go to `MEDIA_ROOT` (`./media` on the host, served by host nginx).
+`/free/` lets a recognised customer with an active package watch a sponsor video; `ads.services.finish_view` (Postgres advisory lock per customer) checks the watch time, the package, the daily cap per customer and the budget, then adds the campaign's minutes to the active subscription (`provision_subscription` rewrites `Expiration`). The view then disconnects the phone's sessions and sends it to the router login, because the router fixes a session's length at login. `AdView` links the customer, subscription and `minutes_added`; sponsors only see totals. Poll answers (no longer asked) are only aggregated in `PollTally` and must never be linked to `AdView`. `FreeAccess` and `ads.tasks.end_expired_free_access` only clean up logins from the old free-WiFi flow. Uploaded videos go to `MEDIA_ROOT` (`./media` on the host, served by host nginx).
 
 ### Talking to routers
 

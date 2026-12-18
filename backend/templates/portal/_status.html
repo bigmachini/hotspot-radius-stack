@@ -19,6 +19,7 @@
     <button type="submit">Connect this device</button>
   </form>
   {% endif %}
+  {% include "portal/_ad_offer.html" %}
   <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Top up</a>
   <p class="muted">A top-up adds its time on top of what you have left.</p>
   {% else %}

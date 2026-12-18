@@ -2,12 +2,6 @@
 {% block title %}My package · Kredoh WiFi{% endblock %}
 {% block content %}
 <h1>My package</h1>
-{% if free %}
-<div class="card ok" id="free-wifi">
-  <p><strong>Free WiFi from the ad: {{ free.minutes_left }} min left</strong></p>
-  <p class="muted">Ends at {{ free.until|time:"H:i" }}. Buy a package with M-Pesa to keep browsing after that.</p>
-</div>
-{% endif %}
 {% if me %}
   {% include "portal/_status.html" %}
 {% else %}
@@ -18,7 +12,6 @@
   <p>{{ relogin.pin.label_tag }}</p>{{ relogin.pin }}
   <button type="submit">Show my package</button>
 </form>
-{% if not free %}<p class="muted">Free WiFi from an ad has no PIN: its time left shows here on the device and browser you watched the ad on.</p>{% endif %}
 <p><a href="{% url 'portal-index' %}">Buy a package</a></p>
 {% endif %}
 {% endblock %}

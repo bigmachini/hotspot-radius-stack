@@ -1,14 +1,14 @@
-"""Choosing an ad, checking a finished view and granting the free minutes.
+"""Choosing an ad, checking a finished view and adding its minutes to the customer's package.
 
 The server is the source of truth: the browser only reports "I finished", and
-finish_view() checks the timing, the daily cap and the budget before granting anything.
+finish_view() checks the timing, the customer's active package, the daily cap and the budget
+before adding anything.
 """
 import hashlib
 import hmac
 import logging
 import random
 import re
-import secrets
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
@@ -16,11 +16,12 @@ from django.db import connection, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from apps.customers.models import Subscription
+from apps.customers.services import provision_subscription
 from apps.radius import coa
-from apps.radius.services import deprovision_user, provision_free_user
+from apps.radius.services import deprovision_user
 
 from .models import AdView, Campaign, FreeAccess
-
 log = logging.getLogger(__name__)
 
 _MAC_RE = re.compile(r"^[0-9A-F]{12}$")
@@ -46,17 +47,17 @@ def _today_start():
     return timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
 
 
-def completed_today(dhash: str) -> int:
-    return AdView.objects.filter(device_hash=dhash, status=AdView.Status.COMPLETED,
+def completed_today(customer) -> int:
+    return AdView.objects.filter(customer=customer, status=AdView.Status.COMPLETED,
                                  completed_at__gte=_today_start()).count()
 
 
-def daily_cap_reached(dhash: str) -> bool:
-    return completed_today(dhash) >= settings.FREE_SESSIONS_PER_DEVICE_PER_DAY
+def daily_cap_reached(customer) -> bool:
+    return completed_today(customer) >= settings.AD_VIEWS_PER_CUSTOMER_PER_DAY
 
 
-def eligible_campaigns(router, dhash: str, now=None):
-    """Active, in-date campaigns for this site with budget left that this device hasn't seen recently."""
+def eligible_campaigns(router, customer, now=None):
+    """Active, in-date campaigns for this site with budget left that this customer hasn't seen recently."""
     now = now or timezone.now()
     qs = (Campaign.objects.with_stats()
           .filter(is_active=True, sponsor__is_active=True, starts_at__lte=now)
@@ -71,18 +72,19 @@ def eligible_campaigns(router, dhash: str, now=None):
         qs = qs.filter(untargeted | Q(pk__in=targeted.filter(router=router)))
     else:
         qs = qs.filter(untargeted)  # unknown site: only untargeted campaigns
-    seen = AdView.objects.filter(device_hash=dhash, status=AdView.Status.COMPLETED)
+    seen = AdView.objects.filter(customer=customer, status=AdView.Status.COMPLETED)
     if settings.AD_REPEAT_COOLDOWN_DAYS > 0:
         seen = seen.filter(completed_at__gte=now - timedelta(days=settings.AD_REPEAT_COOLDOWN_DAYS))
     qs = qs.exclude(pk__in=seen.values("campaign_id"))
     return list(qs)
 
 
-def pick_campaign(router, dhash: str | None) -> Campaign | None:
-    """The eligible campaign with the most budget left (random on a tie), or None."""
-    if not dhash or daily_cap_reached(dhash):
+def pick_campaign(router, customer) -> Campaign | None:
+    """The eligible campaign with the most budget left (random on a tie), or None.
+    Only for a customer with an active package: ads add time to it."""
+    if customer is None or not customer.active_subscription() or daily_cap_reached(customer):
         return None
-    eligible = eligible_campaigns(router, dhash)
+    eligible = eligible_campaigns(router, customer)
     exclusive = [c for c in eligible if c.exclusive]
     if exclusive:
         eligible = exclusive
@@ -92,12 +94,13 @@ def pick_campaign(router, dhash: str | None) -> Campaign | None:
     return random.choice([c for c in eligible if c.remaining == top])
 
 
-def campaign_still_eligible(campaign: Campaign, router, dhash: str) -> bool:
-    return any(c.pk == campaign.pk for c in eligible_campaigns(router, dhash))
+def campaign_still_eligible(campaign: Campaign, router, customer) -> bool:
+    return any(c.pk == campaign.pk for c in eligible_campaigns(router, customer))
 
 
-def start_view(campaign: Campaign, router, dhash: str) -> AdView:
-    return AdView.objects.create(campaign=campaign, router=router, device_hash=dhash)
+def start_view(campaign: Campaign, router, customer, mac: str = "") -> AdView:
+    return AdView.objects.create(campaign=campaign, router=router, customer=customer,
+                                 device_hash=device_hash(mac) or "")
 
 
 class Rejected(Exception):
@@ -114,8 +117,8 @@ def _site_spiking(router, now) -> bool:
         >= settings.AD_SITE_HOURLY_THRESHOLD
 
 
-def finish_view(view: AdView, mac: str) -> FreeAccess:
-    """Check and complete a view and grant free access.
+def finish_view(view: AdView, customer) -> Subscription:
+    """Check and complete a view and add its minutes to the customer's active package.
 
     Raises Rejected("too_fast") without changing anything (they can wait and submit again).
     Other rejections mark the view rejected.
@@ -123,57 +126,60 @@ def finish_view(view: AdView, mac: str) -> FreeAccess:
     now = timezone.now()
     if view.status != AdView.Status.STARTED:
         raise Rejected("used")
+    if customer is None or view.customer_id != customer.pk:
+        raise Rejected("expired")
     watch = view.campaign.watch_seconds or settings.AD_MAX_VIDEO_SECONDS
     if (now - view.started_at).total_seconds() < watch:
         raise Rejected("too_fast")
-    norm_mac = normalise_mac(mac)
     with transaction.atomic():
-        # Serialise finishes per device (daily cap) and per campaign (budget), so two
+        # Serialise finishes per customer (daily cap) and per campaign (budget), so two
         # requests at once can't both pass the same check.
         with connection.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"ad-device:{view.device_hash}"])
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"ad-customer:{customer.pk}"])
         campaign = Campaign.objects.select_for_update().get(pk=view.campaign_id)
         view = AdView.objects.select_for_update().get(pk=view.pk)
         if view.status != AdView.Status.STARTED:
             raise Rejected("used")
+        sub = customer.active_subscription()
+        if sub:
+            sub = Subscription.objects.select_for_update().get(pk=sub.pk)
         reason = None
-        if not norm_mac or device_hash(norm_mac) != view.device_hash:
-            reason = "device"
-        elif daily_cap_reached(view.device_hash):
+        if not sub or sub.status != Subscription.Status.ACTIVE or sub.expires_at <= now:
+            reason = "no_package"  # it ran out while they watched: nothing to add to
+        elif daily_cap_reached(customer):
             reason = "cap"
         elif campaign.remaining_kes < campaign.price_per_view_kes:
             reason = "budget"
         if not reason:
+            minutes = campaign.free_minutes
+            sub.expires_at += timedelta(minutes=minutes)  # time only: the data cap stays as it was
+            sub.save(update_fields=["expires_at"])
+            provision_subscription(sub)
             view.status = AdView.Status.COMPLETED
             view.completed_at = now
             view.flagged = _site_spiking(view.router, now)
-            view.save(update_fields=["status", "completed_at", "flagged"])
-            access = grant_free_access(campaign.free_minutes, view.router, norm_mac)
+            view.subscription = sub
+            view.minutes_added = minutes
+            view.save(update_fields=["status", "completed_at", "flagged", "subscription", "minutes_added"])
     if reason:  # outside the transaction, so raising doesn't roll the rejection back
         AdView.objects.filter(pk=view.pk, status=AdView.Status.STARTED).update(
             status=AdView.Status.REJECTED, reject_reason=reason)
         raise Rejected(reason)
+    log.info("Ad view %s: +%s min for subscription %s", view.pk, view.minutes_added, sub.pk)
     if view.flagged:
         log.warning("Ad view %s flagged: site %s over %s completed views/hour", view.pk,
                     view.router_id, settings.AD_SITE_HOURLY_THRESHOLD)
-    return access
+    return sub
 
 
-def grant_free_access(minutes: int, router, mac: str | None) -> FreeAccess:
-    """Create a one-off RADIUS login good for `minutes`, like a paid package but without a phone."""
-    expires = timezone.now() + timedelta(minutes=minutes)
-    username = f"free{secrets.token_hex(4)}"
-    password = f"{secrets.randbelow(10**6):06d}"
-    access = FreeAccess.objects.create(username=username, router=router, expires_at=expires)
-    access.password = password  # not stored on the model; only needed for the router redirect
-    provision_free_user(username, password, expires, minutes * 60,
-                        mac=mac if settings.AD_BIND_LOGIN_TO_MAC else None,
-                        rate_limit=settings.AD_FREE_RATE_LIMIT)
-    return access
+def reconnect(sub: Subscription) -> None:
+    """Drop the customer's live sessions so the next login picks up the new end time: the
+    router fixes a session's length when it starts (FreeRADIUS caps it at Expiration)."""
+    coa.disconnect_everywhere(sub.radius_username)
 
 
 def end_expired_free_access() -> int:
-    """Remove expired free logins and kick anyone still online with one."""
+    """Remove expired free logins (from the old free-WiFi flow) and kick anyone still online with one."""
     n = 0
     for access in FreeAccess.objects.filter(expires_at__lte=timezone.now()):
         deprovision_user(access.username)

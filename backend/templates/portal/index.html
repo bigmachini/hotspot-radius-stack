@@ -40,9 +40,6 @@
     .note{font-size:.8rem;color:var(--muted);margin:6px 0 0;text-align:center}
     /* Welcome bonus line: room below it for the "Most popular" tag that sits above the cards. */
     #welcome-bonus{margin:0 0 16px;padding:6px 10px;border-radius:10px;background:var(--brand-soft);color:var(--ink);font-size:.82rem}
-    .free{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:10px 0;border:1.5px dashed var(--brand-2);border-radius:12px;background:var(--card)}
-    .free div{flex:1;min-width:0;font-size:.85rem;line-height:1.3}
-    .free a.button{flex:none;width:auto;margin:0;padding:9px 12px;font-size:.85rem}
     .steps{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
     .steps li{counter-increment:s;display:flex;gap:7px;align-items:flex-start;font-size:.8rem;line-height:1.3;color:var(--ink)}
     .steps li::before{content:counter(s);flex:none;width:20px;height:20px;border-radius:50%;background:var(--brand);color:#fff;
@@ -116,13 +113,6 @@
   <p><strong>No packages available right now.</strong></p>
   <p class="muted">Please try again later or ask the shop attendant.</p>
   {% endif %}
-</div>
-{% endif %}
-
-{% if free_offer %}
-<div class="free" id="free-offer">
-  <div><strong>No M-Pesa right now?</strong><br><span class="muted">Get {{ free_offer.free_minutes }} min free. {{ free_offer.label }}</span></div>
-  <a class="button" href="{% url 'ads-offer' %}" id="free-btn">Watch {{ free_offer.watch_seconds }}s ad</a>
 </div>
 {% endif %}
 

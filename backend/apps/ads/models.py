@@ -1,6 +1,9 @@
-"""Sponsored free WiFi: a customer watches a short video ad (30 s at most) and gets free minutes.
+"""Sponsored minutes: a paying customer with an active package watches a short video ad
+(30 s at most) and the campaign's minutes are added to that package.
 
 Privacy rules this app keeps:
+  - Each view is linked to the customer and the package it added time to, for our own records.
+    Sponsors only ever see totals (views, devices, spend), never who watched.
   - Devices are known only by `device_hash`, an HMAC of the MAC address (see services.device_hash).
     The raw MAC is never stored in these tables.
   - Polls are no longer asked. PollOption and PollTally keep earlier answers (counted per campaign,
@@ -82,7 +85,9 @@ class Campaign(models.Model):
     budget_kes = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     price_per_view_kes = models.DecimalField(max_digits=8, decimal_places=2,
                                              validators=[MinValueValidator(Decimal("0.01"))])
-    free_minutes = models.PositiveIntegerField(default=20, validators=[MinValueValidator(1)])
+    free_minutes = models.PositiveIntegerField(
+        "minutes added per view", default=20, validators=[MinValueValidator(1)],
+        help_text="Added to the customer's current package after they watch the whole ad.")
     starts_at = models.DateTimeField(default=timezone.now)
     ends_at = models.DateTimeField(null=True, blank=True, help_text="Empty: runs until the budget is used.")
     is_active = models.BooleanField("active", default=True)
@@ -176,7 +181,7 @@ class PollOption(models.Model):
 
 
 class AdView(models.Model):
-    """One showing of an ad to one device. Holds no MAC, IP, phone or poll answer."""
+    """One showing of an ad to one customer. Holds no MAC, IP or poll answer."""
 
     class Status(models.TextChoices):
         STARTED = "started"
@@ -184,7 +189,13 @@ class AdView(models.Model):
         REJECTED = "rejected"
 
     campaign = models.ForeignKey(Campaign, on_delete=models.CASCADE, related_name="views")
-    device_hash = models.CharField(max_length=64, db_index=True)
+    customer = models.ForeignKey("customers.Customer", on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="ad_views")
+    subscription = models.ForeignKey("customers.Subscription", on_delete=models.SET_NULL, null=True,
+                                     blank=True, related_name="ad_views",
+                                     help_text="The package the minutes were added to")
+    minutes_added = models.PositiveIntegerField(default=0)
+    device_hash = models.CharField(max_length=64, db_index=True, blank=True)
     router = models.ForeignKey("routers.Router", on_delete=models.SET_NULL, null=True, blank=True,
                                related_name="ad_views", verbose_name="site")
     started_at = models.DateTimeField(default=timezone.now, db_index=True)
@@ -196,6 +207,7 @@ class AdView(models.Model):
     class Meta:
         ordering = ["-started_at"]
         indexes = [models.Index(fields=["device_hash", "status", "completed_at"]),
+                   models.Index(fields=["customer", "status", "completed_at"]),
                    models.Index(fields=["router", "status", "completed_at"])]
 
     def __str__(self):
@@ -221,7 +233,8 @@ class PollTally(models.Model):
 
 
 class FreeAccess(models.Model):
-    """A RADIUS login handed out for a completed ad, until it is removed after expiry.
+    """A RADIUS login handed out for a completed ad by the old flow, until it is removed after
+    expiry. No new ones are made: ads now add time to the customer's own package.
 
     Deliberately not linked to AdView, so the ad history can't be joined to RADIUS accounting.
     """

@@ -12,16 +12,16 @@
 </div>
 <div class="card err" id="ad-error" hidden>
   <p><strong>The ad couldn't load.</strong></p>
-  <p class="muted">Check that you're connected to the WiFi and try again, or buy a package with M-Pesa.</p>
+  <p class="muted">Check that you're connected to the WiFi and try again.</p>
   <a class="button" href="{% if playing %}{% url 'ads-watch' %}{% else %}{% url 'ads-offer' %}{% endif %}">Try again</a>
-  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
+  <a class="button secondary-link" href="{% url 'portal-me' %}">Back to my package</a>
 </div>
 <button type="button" class="secondary" id="sound" hidden>Tap for sound</button>
 <p class="muted" id="countdown"></p>
 
 <form method="post" action="{% url 'ads-finish' %}" id="done" hidden>
   {% csrf_token %}
-  <button type="submit" id="done-btn">Get {{ campaign.free_minutes }} minutes free</button>
+  <button type="submit" id="done-btn">Add {{ campaign.free_minutes }} minutes</button>
 </form>
 </div>
 <script>
@@ -42,7 +42,7 @@ window.adPlayer = (() => {
   sound.onclick = () => { v.muted = false; sound.hidden = true; v.play().catch(() => {}); };
   // The video file can't be fetched or decoded: say so instead of a black box.
   const fail = () => {
-    failed = true;  // no free minutes for an ad nobody saw (the sponsor would pay for it)
+    failed = true;  // no minutes for an ad nobody saw (the sponsor would pay for it)
     done.hidden = true; cd.textContent = ""; tapPlay.hidden = true; sound.hidden = true;
     document.getElementById("ad-error").hidden = false;
   };
@@ -52,13 +52,13 @@ window.adPlayer = (() => {
   const tick = () => {
     if (failed || stopped) return;
     if (left <= 0) { finish(); return; }
-    cd.textContent = `Your free WiFi is ready in ${left}s…`;
+    cd.textContent = `Your extra minutes are ready in ${left}s…`;
     if (!v.paused || v.ended) left -= 1;
     setTimeout(tick, 1000);
   };
-  // Watched: claim the free minutes straight away. The button stays as a fallback.
+  // Watched: claim the minutes straight away. The button stays as a fallback.
   const finish = () => {
-    done.hidden = false; cd.textContent = "Thanks for watching. Connecting you…";
+    done.hidden = false; cd.textContent = "Thanks for watching. Adding your minutes…";
     if (done.dataset.sent) return;
     done.dataset.sent = "1";
     const b = document.getElementById("done-btn"); b.disabled = true; b.textContent = "Connecting…";

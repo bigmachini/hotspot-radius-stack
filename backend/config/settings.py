@@ -254,24 +254,21 @@ PORTAL_REQUIRE_HOTSPOT = env_bool("PORTAL_REQUIRE_HOTSPOT", False)
 # portal asks them to reconnect to the WiFi (stops buying from home in a browser used on the WiFi).
 HOTSPOT_PARAMS_MAX_AGE = timedelta(minutes=int(env("HOTSPOT_PARAMS_MAX_AGE_MINUTES", "120")))
 
-# --- Sponsored free WiFi (apps.ads) ---
-# Key for hashing device MACs (HMAC-SHA256). Falls back to DJANGO_SECRET_KEY; set its own so
-# rotating the Django key doesn't reset every device's daily cap and seen-ads history.
+# --- Sponsored minutes (apps.ads): customers with an active package watch an ad for extra time ---
+# Key for hashing device MACs (HMAC-SHA256), kept on each ad view. Falls back to DJANGO_SECRET_KEY.
 AD_DEVICE_HASH_KEY = env("AD_DEVICE_HASH_KEY", "") or SECRET_KEY
-FREE_SESSIONS_PER_DEVICE_PER_DAY = int(env("FREE_SESSIONS_PER_DEVICE_PER_DAY", "2"))
+# Completed ads per customer (phone) per day. Reads the old per-device setting if the new one isn't set.
+AD_VIEWS_PER_CUSTOMER_PER_DAY = int(env("AD_VIEWS_PER_CUSTOMER_PER_DAY",
+                                        env("FREE_SESSIONS_PER_DEVICE_PER_DAY", "2")))
 AD_REPEAT_COOLDOWN_DAYS = int(env("AD_REPEAT_COOLDOWN_DAYS", "7"))   # 0 = never show a campaign twice
 # Ad videos longer than this (plus 1 s grace) are refused in the admin and never shown.
-# Customers watch the whole video (its own length) before getting the free minutes.
+# Customers watch the whole video (its own length) before the minutes are added.
 AD_MAX_VIDEO_SECONDS = int(env("AD_MAX_VIDEO_SECONDS", "30"))
 # Uploads above this many MB are accepted with a warning (slow hotspot links).
 AD_VIDEO_WARN_MB = float(env("AD_VIDEO_WARN_MB", "5"))
 AD_VIEW_RETENTION_DAYS = int(env("AD_VIEW_RETENTION_DAYS", "60"))
 # Completed views per site per hour above which new views are flagged and not billed.
 AD_SITE_HOURLY_THRESHOLD = int(env("AD_SITE_HOURLY_THRESHOLD", "60"))
-# Free logins only work from the MAC that watched the ad (RADIUS Calling-Station-Id check).
-AD_BIND_LOGIN_TO_MAC = env_bool("AD_BIND_LOGIN_TO_MAC", True)
-# Optional speed limit for free sessions, e.g. 1M/2M. Empty: none.
-AD_FREE_RATE_LIMIT = env("AD_FREE_RATE_LIMIT", "")
 
 # --- SMS receipts (optional) ---
 SMS = {
@@ -365,7 +362,6 @@ UNFOLD = {
                 _nav("Campaigns", "campaign", "admin:ads_campaign_changelist"),
                 _nav("Sponsors", "handshake", "admin:ads_sponsor_changelist"),
                 _nav("Ad views", "smart_display", "admin:ads_adview_changelist"),
-                _nav("Free logins", "wifi_tethering", "admin:ads_freeaccess_changelist"),
             ]},
             {"title": "Staff", "separator": True, "collapsible": True, "items": [
                 _nav("Users", "person", "admin:auth_user_changelist"),

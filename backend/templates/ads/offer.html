@@ -1,19 +1,20 @@
 {% extends "portal/base.html" %}
-{% block title %}Free WiFi · Kredoh WiFi{% endblock %}
+{% block title %}Extra minutes · Kredoh WiFi{% endblock %}
 {% block content %}
 <div id="offer">
-<h1>Free WiFi</h1>
+<h1>Extra minutes</h1>
 <div class="card ok">
   <p class="muted sponsor-label">{{ campaign.label }}</p>
-  <p><strong>Watch a {{ campaign.watch_seconds }}-second ad from {{ campaign.sponsor.name }} and get {{ campaign.free_minutes }} minutes of free WiFi.</strong></p>
+  <p><strong>Watch a {{ campaign.watch_seconds }}-second ad from {{ campaign.sponsor.name }} and we'll add {{ campaign.free_minutes }} minutes to your package.</strong></p>
   <ul class="muted">
     <li>We don't share your phone number or device with the sponsor.</li>
+    <li>You'll be reconnected for a moment when the minutes are added.</li>
   </ul>
   <form method="post" action="{% url 'ads-start' %}" id="start-form">
     {% csrf_token %}
     <button type="submit" id="start-btn">Watch the ad</button>
   </form>
-  <a class="button secondary-link" href="{% url 'portal-index' %}#buy">Pay with M-Pesa instead</a>
+  <a class="button secondary-link" href="{% url 'portal-me' %}">Not now</a>
 </div>
 </div>
 {% include "ads/_player.html" with playing=False %}

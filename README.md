@@ -88,7 +88,7 @@ Code is in `backend/`. Django and FreeRADIUS share one PostgreSQL database: Djan
 | `radius` | Unmanaged models over `radcheck`, `radreply`, `radusergroup`, `radgroupreply`, `radacct`, `radpostauth`, plus CoA/Disconnect (`coa.py`) |
 | `routers` | Each MikroTik site, its WireGuard peer label and tunnel IP |
 | `portal` | Captive portal: pick a plan, pay, wait page, then automatic login on the router. "Already paid?" log-in with phone + PIN. `/me/` shows time and data left: a browser that paid, or entered phone + PIN once, is remembered by a signed cookie (90 days) and can top up or connect without the PIN. MAC/IP from the router are never trusted for this |
-| `ads` | Sponsored free WiFi: sponsors, campaigns, ad views (device hash only), free RADIUS logins. See [Sponsored free WiFi](#sponsored-free-wifi) |
+| `ads` | Sponsored minutes: sponsors, campaigns, ad views (linked to the customer and package they added time to). See [Sponsored minutes](#sponsored-minutes) |
 | `reports` | Admin pages: sales by day, plan and site, and who is online now (with a Disconnect action) |
 
 **Payment flow:** the router's login page redirects to the portal. The customer picks a plan and enters their number, Django sends the STK push, and the wait page polls. When Safaricom calls back with success, Django creates the subscription, writes `radcheck` (password + `Expiration`) and `radusergroup` (plan), and sends the browser back to the router's `/login` with the phone and PIN. The router asks FreeRADIUS, which accepts and replies with the plan's speed, data cap and the time remaining.
@@ -133,27 +133,27 @@ sh scripts/coa.sh rate       254712345678 10.8.0.2 2M/5M # change speed live
 
 Django does the same through `apps/radius/coa.py`, and from the admin with **Reports → Online now → Disconnect selected sessions**.
 
-### Sponsored free WiFi
+### Sponsored minutes
 
-Customers without M-Pesa can watch a sponsor video of up to 30 seconds and get free minutes (20 by default). The login page shows **Watch a 30s ad** (the video's own length) under the M-Pesa form, only when a campaign is available for that device and site. The M-Pesa flow is unchanged.
+A customer the portal recognises (the "My package" cookie, set after paying or with phone + PIN) who has an active package can watch a sponsor video of up to 30 seconds and get the campaign's minutes (20 by default) added to that package. The offer shows on the bundles page and on **My package**, only when a campaign is available for that customer and site. Visitors without an active package are not offered ads. Only time is added, never data.
 
-**Flow:** `/free/` consent screen (sponsor, "Sponsored by" label, what is shared, a *Pay with M-Pesa instead* link) → `/free/start/` records the start time on the server → `/free/watch/` plays the video with no controls or seeking, then shows *Get 20 minutes free* → `/free/finish/`. The server checks that the view belongs to this browser session, that the video's length has passed since the start, the device's daily cap and the campaign's budget. It then marks the view completed, creates a one-off RADIUS login (`free<hex>` with a random password, `Session-Timeout` = free minutes, `Expiration`, and a `Calling-Station-Id` check so it only works from that device) and sends the browser to the router's `/login`, like a paid login. If anything fails the customer sees a short message and the M-Pesa page.
+**Flow:** `/free/` consent screen (sponsor, "Sponsored by" label) → `/free/start/` records the start time on the server → `/free/watch/` plays the video with no controls or seeking → `/free/finish/`. The server checks that the view belongs to this browser session and customer, that the video's length has passed since the start, that the package is still active, the customer's daily cap and the campaign's budget. It then marks the view completed, moves the package's end time on and rewrites its RADIUS `Expiration`. The router fixed the live session's length at login, so the phone's open sessions are disconnected and the browser is sent to the router's `/login` with the phone and PIN, landing on **My package**. Off the WiFi the time is just added. If anything fails the customer sees a short message.
 
-**Choosing the ad:** active, in-date campaigns with an uploaded video of 30 s or less of active sponsors that target this site (no sites selected = every site), with at least one view's price left in the budget, and that this device has not completed within `AD_REPEAT_COOLDOWN_DAYS` (0 = never again). The one with the most budget left wins (random on a tie). An *exclusive* campaign hides the others at its sites while it has budget. If nothing is eligible, only M-Pesa is offered.
+**Tracking:** each ad view is linked to the customer and the subscription it extended, with the minutes added (**Ad views** in the admin; also listed on the customer's page). Sponsors are only ever given totals.
+
+**Choosing the ad:** active, in-date campaigns with an uploaded video of 30 s or less of active sponsors that target this site (no sites selected = every site), with at least one view's price left in the budget, and that this customer has not completed within `AD_REPEAT_COOLDOWN_DAYS` (0 = never again). The one with the most budget left wins (random on a tie). An *exclusive* campaign hides the others at its sites while it has budget. If nothing is eligible, only M-Pesa is offered.
 
 **Settings** (`.env`):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `AD_DEVICE_HASH_KEY` | `DJANGO_SECRET_KEY` | Secret for the MAC hash. Set your own (`openssl rand -hex 32`); changing it resets caps and seen-ads history |
-| `FREE_SESSIONS_PER_DEVICE_PER_DAY` | 2 | Completed ads per device per day (local time) |
-| `AD_REPEAT_COOLDOWN_DAYS` | 7 | Days before the same campaign is shown to a device again; 0 = never |
+| `AD_DEVICE_HASH_KEY` | `DJANGO_SECRET_KEY` | Secret for the MAC hash kept on each ad view. Set your own (`openssl rand -hex 32`) |
+| `AD_VIEWS_PER_CUSTOMER_PER_DAY` | 2 | Completed ads per customer per day (local time). Falls back to the old `FREE_SESSIONS_PER_DEVICE_PER_DAY` |
+| `AD_REPEAT_COOLDOWN_DAYS` | 7 | Days before the same campaign is shown to a customer again; 0 = never |
 | `AD_MAX_VIDEO_SECONDS` | 30 | Videos longer than this (plus 1 s for encoder rounding) are refused in the admin and never shown |
 | `AD_VIDEO_WARN_MB` | 5 | Uploads above this size are accepted with a warning |
 | `AD_VIEW_RETENTION_DAYS` | 60 | Ad view rows are deleted after this |
 | `AD_SITE_HOURLY_THRESHOLD` | 60 | Completed views per site per hour; views above it are flagged and not billed |
-| `AD_FREE_RATE_LIMIT` | empty | Optional speed for free sessions, e.g. `1M/2M` |
-| `AD_BIND_LOGIN_TO_MAC` | true | Free login only works from the device that watched |
 | `SERVE_MEDIA` | `DJANGO_DEBUG` | Let Django serve `/media/` (development only) |
 
 **Video files.** Uploads are stored in `media/ads/` in the stack folder (bind-mounted into the backend at `/app/media`). Before the first upload create the folder for the container's user: `sudo install -d -o 1000 -g 1000 media` in the stack folder. nginx serves `/media/` itself (it handles the Range requests phones need for video): set the `alias` path in `nginx/hotspot.conf` to your stack folder, copy the file to `/etc/nginx/sites-available/` again and `sudo nginx -t && sudo systemctl reload nginx`. Uploads up to 50 MB pass nginx, but keep ads short and small (about 30 s, H.264 MP4, a few MB) because customers load them over the hotspot. For local development set `DJANGO_DEBUG=true` or `SERVE_MEDIA=true`.
