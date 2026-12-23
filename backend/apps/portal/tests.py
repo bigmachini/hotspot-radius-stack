@@ -148,9 +148,9 @@ class CustomerStatusTests(TestCase):
         self.login_with_pin()
         self.sub.status = Subscription.Status.EXPIRED
         self.sub.save()
-        html = self.client.get("/me/").content.decode()
-        self.assertIn("no active package", html)
-        self.assertIn("last one: 24 Hours", html)
+        html = self.client.get("/me/").content.decode()  # package ended: logged out
+        self.assertIn("Show my package", html)
+        self.assertNotIn("last one: 24 Hours", html)
 
     def test_unlimited_plan_shows_usage(self, _used):
         Plan.objects.filter(pk=self.plan.pk).update(data_limit_mb=None)
@@ -246,17 +246,15 @@ class ReturningCustomerButtonsTests(TestCase):
 
     def test_no_active_package(self, _used):
         self.subscribe(status=Subscription.Status.EXPIRED, expires_at=timezone.now() - timedelta(hours=1))
-        html = self.get()
-        self.assertIn("Welcome back, 0712 345 671", html)
-        self.assertIn("(last one: 1 Hour)", html)
-        self.assertIn("Forget this device", html)
-        self.assertNotIn(self.BUY, html)
-        self.assertNotIn(self.PILL, html)
+        html = self.get()  # package ended: logged out, the page is the one strangers see
+        self.assertNotIn("Welcome back", html)
+        self.assertIn(self.PILL, html)
         self.assertIn(">Buy now</button>", html)
-        self.assertIn('id="tab-relogin"', html)  # the tabs stay
+        self.assertIn('id="tab-relogin"', html)
 
     def test_active_package_keeps_its_buttons(self, _used):
         self.subscribe(expires_at=timezone.now() + timedelta(hours=1))
+        self.get("/?link_login=http://10.10.0.1/login")  # logs in by itself the first time
         html = self.get("/?link_login=http://10.10.0.1/login")
         self.assertIn("Connect this device", html)
         self.assertIn(">Top up</a>", html)
@@ -678,3 +676,94 @@ class HotspotOnlyBuyingTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("t2", password="x", is_staff=True))
         self.buy()
         push.assert_called_once()
+
+
+@override_settings(HOTSPOT_LOGIN_URL="http://10.10.0.1/login")
+@mock.patch("apps.radius.services.bytes_used_since", return_value=0)
+class AutoReloginTests(TestCase):
+    """A phone the router sends back to the portal logs in again by itself while its package
+    is active; an ended package logs the customer out and forgets the saved phone and PIN."""
+    FROM_ROUTER = {"link_login": "http://10.10.0.1/login", "router": "router-1", "dst": "http://example.com/"}
+
+    def setUp(self):
+        with mock.patch("apps.plans.signals.sync_plan_group"):
+            self.plan = Plan.objects.create(name="1 Hour", slug="ar1", price_kes=10, duration_minutes=60)
+        self.customer = Customer.objects.create(phone="254712345672")
+        self.sub = Subscription.objects.create(customer=self.customer, plan=self.plan, radius_password="4321",
+                                               expires_at=timezone.now() + timedelta(hours=1))
+
+    def recognise(self):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from . import customer as me_cookie
+        response = HttpResponse()
+        me_cookie.remember(RequestFactory().get("/"), response, self.customer)
+        self.client.cookies[me_cookie.COOKIE] = response.cookies[me_cookie.COOKIE].value
+
+    def expire(self):
+        self.sub.status = Subscription.Status.EXPIRED
+        self.sub.expires_at = timezone.now() - timedelta(minutes=1)
+        self.sub.save()
+
+    def test_recognised_phone_is_logged_in_straight_away(self, _used):
+        self.recognise()
+        resp = self.client.get("/", self.FROM_ROUTER)
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp["Location"].startswith("http://10.10.0.1/login?"))
+        self.assertIn("password=4321", resp["Location"])
+
+    def test_only_once_so_a_refusing_router_cannot_loop(self, _used):
+        self.recognise()
+        self.assertEqual(self.client.get("/", self.FROM_ROUTER).status_code, 302)
+        again = self.client.get("/", self.FROM_ROUTER)
+        self.assertEqual(again.status_code, 200)
+        self.assertIn("Connect this device", again.content.decode())  # the button still works
+
+    def test_router_refusal_shows_the_error_and_stops(self, _used):
+        self.recognise()
+        resp = self.client.get("/", {**self.FROM_ROUTER, "login_error": "no more sessions are allowed for user"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.client.get("/", self.FROM_ROUTER).status_code, 200)
+
+    def test_not_from_the_router_no_auto_login(self, _used):
+        self.recognise()
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_saved_pin_in_browser_is_submitted_once(self, _used):
+        html = self.client.get("/", self.FROM_ROUTER).content.decode()
+        self.assertIn("Reconnecting you…", html)
+        self.assertIn("f.submit()", html)
+        self.assertNotIn("f.submit()", self.client.get("/", self.FROM_ROUTER).content.decode())
+        self.assertNotIn("f.submit()", self.client.get("/").content.decode())  # off the hotspot
+
+    def test_expired_package_logs_out_and_forgets(self, _used):
+        self.recognise()
+        self.expire()
+        resp = self.client.get("/", self.FROM_ROUTER)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode()
+        self.assertIn('localStorage.removeItem("hotspot_login")', html)
+        self.assertNotIn("Welcome back", html)
+        self.assertEqual(resp.cookies["hs_customer"].value, "")
+        self.assertNotIn("f.submit()", html)
+
+    def test_expired_on_my_package_logs_out_and_forgets(self, _used):
+        self.recognise()
+        self.expire()
+        resp = self.client.get("/me/")
+        self.assertIn('localStorage.removeItem("hotspot_login")', resp.content.decode())
+        self.assertIn("Show my package", resp.content.decode())
+        self.assertEqual(resp.cookies["hs_customer"].value, "")
+
+    def test_auto_submit_with_ended_package_forgets_saved_pin(self, _used):
+        self.expire()
+        resp = self.client.post("/relogin/", {"phone": "0712345672", "pin": "4321", "auto": "1"})
+        html = self.client.get(resp["Location"]).content.decode()
+        self.assertIn("Your package has ended", html)
+        self.assertIn('localStorage.removeItem("hotspot_login")', html)
+
+    def test_typed_login_does_not_forget(self, _used):
+        self.expire()
+        resp = self.client.post("/relogin/", {"phone": "0712345672", "pin": "4321"})
+        self.assertNotIn("localStorage.removeItem", self.client.get(resp["Location"]).content.decode())

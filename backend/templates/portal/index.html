@@ -227,7 +227,9 @@
     showTab("relogin", true);
     tabs.scrollIntoView({behavior: "smooth", block: "start"});
   });
-  // Prefill "Already paid" with the details saved on this device after a payment.
+  // Prefill "Already paid" with the details saved on this device after a payment. When the
+  // router has just sent this phone here (not logged in), log in with them straight away, once:
+  // the server forgets them if the package has ended, and pauses retries if the router refuses.
   try {
     const saved = JSON.parse(localStorage.getItem("hotspot_login") || "null");
     const f = document.querySelector('form[action="{% url 'portal-relogin' %}"]');
@@ -236,6 +238,15 @@
       f.querySelector('[name="pin"]').value = saved.pin;
       const tab = document.getElementById("tab-relogin");
       if (tab) tab.textContent = "Already paid ✓";
+      {% if auto_relogin %}
+      const auto = document.createElement("input");
+      auto.type = "hidden"; auto.name = "auto"; auto.value = "1";
+      f.appendChild(auto);
+      const note = document.createElement("p");
+      note.className = "card"; note.id = "reconnecting"; note.textContent = "Reconnecting you…";
+      document.querySelector("main .top").after(note);
+      f.submit();
+      {% endif %}
     }
   } catch (e) {}
 </script>

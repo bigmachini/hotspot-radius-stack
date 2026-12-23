@@ -114,8 +114,7 @@ def _plans_with_prices(hs):
     return plans
 
 
-def _portal_context(request, hs, form=None):
-    customer = me_cookie.recognised(request)
+def _portal_context(request, hs, form=None, customer=None):
     if form is None:
         form = BuyForm(initial={"phone": display_format(customer.phone)} if customer else None)
     return {"form": form, "plans": _plans_with_prices(hs), "hs": hs,
@@ -132,10 +131,38 @@ def _ad_offer(request, hs):
     return ad_offer_for(request, hs)
 
 
-def _render_index(request, hs, form=None):
-    context = _portal_context(request, hs, form)
-    context.update(ad_offer=_ad_offer(request, hs) if context["me"] else None)
-    return render(request, "portal/index.html", context)
+# A remembered login is tried automatically at most once in this long per browser session,
+# so a router that keeps refusing it (device limit, say) can't bounce the customer in a loop.
+AUTO_LOGIN_KEY = "auto_login_at"
+AUTO_LOGIN_GAP = 120
+
+
+def _expired_login(request, customer) -> bool:
+    """A remembered customer whose package has ended is forgotten (cookie and saved PIN)."""
+    return customer is not None and customer.active_subscription() is None
+
+
+def _render_index(request, hs, form=None, auto_relogin=False):
+    customer = me_cookie.recognised(request)
+    forget = _expired_login(request, customer)
+    if forget:
+        customer = None
+    context = _portal_context(request, hs, form, customer)
+    context.update(ad_offer=_ad_offer(request, hs) if context["me"] else None,
+                   auto_relogin=auto_relogin and not customer and not forget,
+                   forget_saved=forget or request.session.pop("forget_saved", False))
+    response = render(request, "portal/index.html", context)
+    if forget:
+        me_cookie.forget(response)
+    return response
+
+
+def _may_auto_login(request) -> bool:
+    last = request.session.get(AUTO_LOGIN_KEY, 0)
+    if time.time() - last < AUTO_LOGIN_GAP:
+        return False
+    request.session[AUTO_LOGIN_KEY] = time.time()
+    return True
 
 
 def _login_refused_message(error: str) -> str:
@@ -159,11 +186,26 @@ def _login_refused_message(error: str) -> str:
 
 
 def index(request):
+    """The bundles page. When the router sends a phone here that isn't logged in and the phone
+    has a remembered login with an active package, it is logged in again straight away: by the
+    "My package" cookie here, or by the phone and PIN saved in the browser (the page submits
+    them once). A login the router refuses is not tried again for a while."""
     error = request.GET.get("login_error", "").strip()
+    hs = _remember_router_params(request)
     if error:
         log.info("Login refused by router %r: %r", request.GET.get("router", "")[:80], error[:150])
         messages.error(request, _login_refused_message(error))
-    return _render_index(request, _remember_router_params(request))
+        request.session[AUTO_LOGIN_KEY] = time.time()  # don't try again straight away
+        return _render_index(request, hs)
+    from_router = bool(request.GET.get("link_login"))
+    customer = me_cookie.recognised(request)
+    sub = customer.active_subscription() if customer else None
+    if from_router and sub and _may_auto_login(request):
+        url = _router_login_url(hs, sub.radius_username, sub.radius_password)
+        if url:
+            log.info("Auto login: sending %s to router login %s", sub.radius_username, urlparse(url).netloc)
+            return redirect(url)
+    return _render_index(request, hs, auto_relogin=from_router and _may_auto_login(request))
 
 
 def buy(request):
@@ -251,7 +293,14 @@ def relogin(request):
     sub, why = me_cookie.check_pin(form.cleaned_data["phone"], form.cleaned_data["pin"])
     if not sub:
         log.info("Relogin: %s for %s", why, form.cleaned_data["phone"])
-        messages.error(request, PIN_ERRORS[why])
+        auto = request.POST.get("auto") == "1"
+        if auto and why in ("none", "pin"):
+            # The details saved in this browser no longer work (package ended): forget them.
+            request.session["forget_saved"] = True
+            messages.error(request, "Your package has ended. Choose a new package below." if why == "none"
+                           else PIN_ERRORS[why])
+        else:
+            messages.error(request, PIN_ERRORS[why])
         return redirect("portal-index")
     return _send_to_router(request, hs, sub)
 
@@ -302,6 +351,10 @@ def me(request):
         me_cookie.remember(request, response, sub.customer)
         return response
     customer = me_cookie.recognised(request)
+    if _expired_login(request, customer):  # package ended: log out and forget the saved PIN
+        response = render(request, "portal/me.html", {"relogin": ReloginForm(), "forget_saved": True})
+        me_cookie.forget(response)
+        return response
     if not customer:
         return render(request, "portal/me.html", {"relogin": ReloginForm()})
     hs = request.session.get(SESSION_KEY, {})

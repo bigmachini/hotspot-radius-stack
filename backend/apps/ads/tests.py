@@ -302,7 +302,8 @@ class PortalFlowTests(AdsTestCase):
         self.campaign(free_minutes=20)
         self.recognise()
         before = self.sub.expires_at
-        html = self.client.get("/", self.params).content.decode()
+        self.assertEqual(self.client.get("/", self.params).status_code, 302)  # straight back online
+        html = self.client.get("/").content.decode()  # the router details stay in the session
         self.assertIn("Get +20 min on your package", html)
         self.assertIn("Get +20 min on your package", self.client.get("/me/").content.decode())
         consent = self.client.get("/free/").content.decode()
