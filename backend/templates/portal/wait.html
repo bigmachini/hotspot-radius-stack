@@ -37,7 +37,7 @@
     set("phone", d.phone);
     set("pin", d.pin);
     if (d.expires_text) set("expires", "Valid until " + d.expires_text + (d.bonus ? ` (includes +${d.bonus} min welcome bonus)` : ""));  // Nairobi time, not the phone's
-    set("sms", d.sms ? "We're sending your PIN by SMS." : "");
+    set("sms", d.sms ? "We're sending your PIN by SMS." : "Note your PIN: you need it to reconnect.");
     try { localStorage.setItem("hotspot_login", JSON.stringify({phone: d.phone, pin: d.pin})); } catch (e) {}
 
     document.getElementById("copy").onclick = async (ev) => {
@@ -54,7 +54,15 @@
       return;
     }
     connect.href = d.login_url;
-    let left = 15;
+    if (d.sms) {
+      // The PIN goes out by SMS, so there's no need to stop and note it: connect straight away.
+      // The details stay on this page, and Connect now is there if the redirect doesn't happen.
+      cancel.remove();
+      cd.textContent = "Connecting you now… Your PIN is on its way by SMS.";
+      timer = setTimeout(() => { location.href = d.login_url; }, 800);
+      return;
+    }
+    let left = 15;  // no SMS: give them time to note the PIN first
     const tick = () => {
       if (left <= 0) { location.href = d.login_url; return; }
       cd.textContent = `Connecting automatically in ${left}s…`;

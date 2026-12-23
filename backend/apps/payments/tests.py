@@ -140,7 +140,8 @@ class WaitPageTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode()
         self.assertIn("Connect now", html)
-        self.assertIn("Connecting automatically in", html)
+        self.assertIn("Connecting automatically in", html)  # no SMS: time to note the PIN
+        self.assertIn("Connecting you now… Your PIN is on its way by SMS.", html)  # SMS on: straight away
         self.assertIn("Copy phone and PIN", html)
         self.assertIn("Get the Kredoh app", html)
         self.assertNotIn("setTimeout(() => location.href", html)
